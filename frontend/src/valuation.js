@@ -1,0 +1,222 @@
+// Valuation compare: pick symbols, then line-chart PE/PB/PS/market-cap/turnover
+// and bar-chart the upcoming share unlocks.
+import { tr } from "./i18n.js";
+import { unlockBar, valuationLine } from "./charts.js";
+
+let generation = 0;
+
+const RANGES = [
+  ["3", tr("过去 3 年", "3 years")],
+  ["5", tr("过去 5 年", "5 years")],
+  ["10", tr("过去 10 年", "10 years")],
+];
+
+const yiyi = (v) => `${(v / 1e8).toFixed(1)}亿`;
+
+// [field, title, y-axis formatter] — amount comes from daily_bars, the rest from valuation_metrics.
+const LINES = [
+  ["pe_ttm", tr("市盈率 PE-TTM", "PE (TTM)"), null],
+  ["pb", tr("市净率 PB", "PB"), null],
+  ["ps_ttm", tr("市销率 PS-TTM", "PS (TTM)"), null],
+  ["pe_dynamic", tr("动态市盈率", "PE (dynamic)"), null],
+  ["total_mv", tr("总市值", "Market cap"), yiyi],
+  ["float_mv", tr("流通市值", "Float cap"), yiyi],
+  ["amount", tr("成交额", "Turnover"), yiyi],
+];
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+export function closeValuation() {
+  generation += 1;
+}
+
+export async function renderValuation(ctx) {
+  const seq = ++generation;
+  const live = () => seq === generation;
+
+  ctx.setPage(
+    `<section class="page-heading">
+      <div class="heading-row"><h1>${tr("估值", "Valuation")}</h1></div>
+      <p class="muted">${tr("对比多个标的的估值与成交额走势，并查看未来解禁。", "Compare valuation and turnover across symbols, plus upcoming unlocks.")}</p>
+    </section>
+    <section class="surface-panel compare-panel">
+      <div class="field">
+        <label>${tr("标的", "Symbols")}</label>
+        <div class="chip-row" id="val-symbols"><span class="muted">${tr("搜索名称或代码，如 茅台 / 600519", "Search name or code, e.g. 600519")}</span></div>
+        <div class="symbol-search">
+          <input id="val-search" type="text" placeholder="${tr("搜索名称或代码，如 茅台 / 600519", "Search name or code, e.g. 600519")}" autocomplete="off" />
+          <div id="val-suggest" class="suggest"></div>
+        </div>
+      </div>
+      <div class="field field-row">
+        <label>${tr("时间", "Range")}</label>
+        <div class="radio-row">${RANGES.map(([k, label], i) => `<label><input type="radio" name="val-range" value="${k}"${i === 1 ? " checked" : ""}> ${label}</label>`).join("")}</div>
+      </div>
+      <div class="field-actions">
+        <button type="button" class="button button-primary" id="val-run">${tr("估值", "Show")}</button>
+      </div>
+    </section>
+    <div id="val-results"></div>`,
+    "valuation",
+  );
+
+  const selected = [];
+  const names = new Map();
+
+  // Symbols carried over from the compare page's 估值 link.
+  const carried = (new URLSearchParams(location.hash.split("?")[1] || "").get("symbols") || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const code of carried) {
+    if (!selected.includes(code)) selected.push(code);
+    names.set(code, code);
+  }
+
+  const paintSymbols = bindSymbolSearch(ctx, live, selected, names);
+
+  // Resolve carried codes to display names (best-effort; code stays if unresolved).
+  for (const code of carried) {
+    try {
+      const body = await ctx.api(`/api/instruments/search?q=${encodeURIComponent(code)}`);
+      const hit = (body.symbols || []).find((s) => s.symbol === code);
+      if (hit && live()) names.set(code, hit.name);
+    } catch {
+      /* keep the code as its label */
+    }
+  }
+  if (live()) paintSymbols();
+
+  document.getElementById("val-run").addEventListener("click", async () => {
+    if (!selected.length) { showResults(`<p class="err">${tr("请先选择标的", "Pick at least one symbol")}</p>`); return; }
+    const range = document.querySelector('input[name="val-range"]:checked')?.value || "5";
+    const start = `${new Date().getFullYear() - (Number(range) - 1)}-01-01`;
+    const params = new URLSearchParams({ symbols: selected.join(","), start });
+    showResults(`<p class="muted">${tr("查询中…", "Querying…")}</p>`);
+    try {
+      const body = await ctx.api(`/api/valuation?${params}`);
+      if (!live()) return;
+      renderResults(body, selected, names, ctx.dataTable);
+    } catch (err) {
+      if (live()) showResults(`<p class="err">${esc(err.message)}</p>`);
+    }
+  });
+}
+
+function showResults(html) {
+  const host = document.getElementById("val-results");
+  if (host) host.innerHTML = html;
+}
+
+function bindSymbolSearch(ctx, live, selected, names) {
+  const input = document.getElementById("val-search");
+  const suggest = document.getElementById("val-suggest");
+  let timer = null;
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (!q) { suggest.innerHTML = ""; return; }
+    timer = setTimeout(async () => {
+      const mySeq = generation;
+      try {
+        const body = await ctx.api(`/api/instruments/search?q=${encodeURIComponent(q)}`);
+        if (!live() || generation !== mySeq || input.value.trim() !== q) return;
+        suggest.innerHTML = body.symbols.length
+          ? body.symbols.map((s) => `<button type="button" class="suggest-item" data-symbol="${esc(s.symbol)}" data-name="${esc(s.name)}"><span>${esc(s.name)}</span> <code class="muted">${esc(s.symbol)}</code></button>`).join("")
+          : `<div class="muted">${tr("无匹配", "No match")}</div>`;
+      } catch (err) {
+        if (live()) suggest.innerHTML = `<div class="err">${esc(err.message)}</div>`;
+      }
+    }, 250);
+  });
+  suggest.addEventListener("click", (e) => {
+    const item = e.target.closest("[data-symbol]");
+    if (!item) return;
+    addSymbol(item.dataset.symbol, item.dataset.name);
+    input.value = "";
+    suggest.innerHTML = "";
+  });
+
+  function addSymbol(symbol, name) {
+    if (!selected.includes(symbol)) selected.push(symbol);
+    names.set(symbol, name || symbol);
+    paintSymbols();
+  }
+  function paintSymbols() {
+    document.getElementById("val-symbols").innerHTML = selected.length
+      ? selected.map((s) => `<span class="chip">${esc(names.get(s) || s)} <button type="button" data-remove="${esc(s)}">×</button></span>`).join("")
+      : `<span class="muted">${tr("尚未选择标的", "No symbols yet")}</span>`;
+    document.querySelectorAll("#val-symbols [data-remove]").forEach((b) => b.addEventListener("click", () => removeSymbol(b.dataset.remove)));
+  }
+  function removeSymbol(symbol) {
+    const i = selected.indexOf(symbol);
+    if (i >= 0) selected.splice(i, 1);
+    paintSymbols();
+  }
+  paintSymbols();
+  return paintSymbols;
+}
+
+function renderResults(body, symbols, names, dataTable) {
+  const valuationRows = body.valuation || [];
+  const amountRows = body.amount || [];
+  const unlockRows = body.unlock || [];
+
+  const panels = LINES.map(([key, title]) => {
+    return `<section class="surface-panel compare-panel">
+      <h2>${esc(title)}</h2>
+      <div class="chart-host" data-line="${key}"></div>
+    </section>`;
+  }).join("");
+
+  const unlockPanel = `<section class="surface-panel compare-panel">
+    <h2>${tr("未来解禁", "Upcoming unlocks")}</h2>
+    <div class="chart-host" id="val-unlock"></div>
+    ${unlockTable(unlockRows, names, dataTable)}
+  </section>`;
+
+  showResults(`<div id="val-charts">${panels}${unlockPanel}</div>`);
+
+  for (const [key, , yFmt] of LINES) {
+    const rows = key === "amount" ? amountRows : valuationRows;
+    const el = document.querySelector(`[data-line="${key}"]`);
+    if (!el) continue;
+    const series = symbols.map((sym) => ({
+      name: names.get(sym) || sym,
+      data: rows.filter((r) => r.symbol === sym).map((r) => [r.trade_date, r[key]]),
+    }));
+    if (!series.some((s) => s.data.length)) {
+      el.innerHTML = `<p class="muted">${tr("该区间无数据", "No data for this range")}</p>`;
+      continue;
+    }
+    valuationLine(el, { series, yFmt: yFmt || undefined });
+  }
+
+  const unlockEl = document.getElementById("val-unlock");
+  if (unlockEl) {
+    if (!unlockRows.length) {
+      unlockEl.innerHTML = `<p class="muted">${tr("无未来解禁事件", "No upcoming unlocks")}</p>`;
+    } else {
+      unlockBar(unlockEl, { rows: unlockRows, names });
+    }
+  }
+}
+
+function unlockTable(rows, names, dataTable) {
+  const sorted = [...rows].sort((a, b) => String(a.unlock_date).localeCompare(String(b.unlock_date)));
+  const cols = [
+    tr("解禁日", "Date"),
+    tr("标的", "Symbol"),
+    { h: tr("解禁股数(亿股)", "Shares (亿)"), n: true },
+    { h: tr("占总股本", "% of total"), n: true },
+    tr("类型", "Type"),
+  ];
+  const body = sorted.map((r) => `<tr>
+    <td>${esc(r.unlock_date)}</td>
+    <td>${esc(names.get(r.symbol) || r.symbol)} <code class="muted">${esc(r.symbol)}</code></td>
+    <td class="n">${(r.unlock_shares / 1e8).toFixed(2)}</td>
+    <td class="n">${(r.unlock_ratio * 100).toFixed(2)}%</td>
+    <td>${esc(r.unlock_type || "")}</td>
+  </tr>`);
+  return `<h3>${tr("解禁明细", "Unlock details")}</h3>${dataTable(cols, body, tr("无", "None"))}`;
+}

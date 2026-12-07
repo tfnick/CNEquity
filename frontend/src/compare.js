@@ -17,6 +17,9 @@ const RANGES = [
   ["10", tr("过去 10 年", "10 years")],
 ];
 
+//: Metrics pre-selected in the 自选 group on first open.
+const DEFAULT_METRICS = ["revenue", "gross_margin", "debt_to_assets", "net_cash_operate"];
+
 const KIND_LABEL = {
   ratio: tr("比率", "Ratios"),
   turnover: tr("周转 / 回报", "Turnover"),
@@ -50,14 +53,25 @@ function fmtValue(v, unit) {
   return v.toLocaleString(locale(), { maximumFractionDigits: 3 });
 }
 
-function fmtDelta(v, unit) {
+function fmtDelta(v, unit, th) {
   if (v == null) return '<span class="muted">—</span>';
+  let text;
   if (RATIO_LIKE_UNITS.has(unit)) {
-    if (unit === "percent") return `${sign(v)}${(v * 100).toFixed(2)}`;
-    if (unit === "multiple" || unit === "times") return `${sign(v)}${v.toFixed(2)}`;
-    return `${sign(v)}${v.toFixed(1)}`; // days
+    if (unit === "percent") text = `${sign(v)}${(v * 100).toFixed(2)}`;
+    else if (unit === "multiple" || unit === "times") text = `${sign(v)}${v.toFixed(2)}`;
+    else text = `${sign(v)}${v.toFixed(1)}`; // days
+  } else {
+    text = `${sign(v)}${(v * 100).toFixed(2)}`;
   }
-  return `${sign(v)}${(v * 100).toFixed(2)}`;
+  const a = Math.abs(v);
+  const dir = v > 0.0001 ? "up" : v < -0.0001 ? "down" : "flat";
+  let sig = false;
+  if (unit === "yuan" || unit === "yuan_per_share") sig = a >= th.growth / 100;
+  else if (unit === "percent") sig = a >= th.ratio / 100;
+  else if (unit === "days") sig = a >= 30;
+  else sig = a >= 0.5; // multiple / times
+  const cls = dir === "flat" ? "delta-flat" : `delta-${dir}${sig ? " sig" : ""}`;
+  return `<span class="${cls}">${text}</span>`;
 }
 
 export function closeCompare() {
@@ -81,6 +95,7 @@ export async function renderCompare(ctx) {
           <input id="cmp-search" type="text" placeholder="${tr("搜索名称或代码，如 茅台 / 600519", "Search name or code, e.g. 600519")}" autocomplete="off" />
           <div id="cmp-suggest" class="suggest"></div>
         </div>
+        <a id="cmp-to-val" class="val-link" href="#/valuation" style="display:none">${tr("查看估值 →", "Valuation →")}</a>
       </div>
       <div class="field">
         <label>${tr("指标", "Metrics")}</label>
@@ -97,7 +112,7 @@ export async function renderCompare(ctx) {
       </div>
       <div class="field field-row">
         <label>${tr("口径", "Basis")}</label>
-        <div class="radio-row">${BASIS.map(([k, label], i) => `<label><input type="radio" name="cmp-basis" value="${k}"${i === 0 ? " checked" : ""}> ${label}</label>`).join("")}</div>
+        <div class="radio-row">${BASIS.map(([k, label]) => `<label><input type="radio" name="cmp-basis" value="${k}"${k === "single" ? " checked" : ""}> ${label}</label>`).join("")}</div>
       </div>
       <div class="field field-row">
         <label>${tr("时间", "Range")}</label>
@@ -113,6 +128,15 @@ export async function renderCompare(ctx) {
 
   const selected = []; // symbol codes, in selection order
   const names = new Map(); // symbol -> display name
+  const thresholds = { growth: 10, ratio: 5 }; // significance thresholds
+  let lastResult = null; // {rows, symbols, names, metricOrder}
+
+  function renderTable() {
+    if (!lastResult) return;
+    showResults(
+      comparisonTable(lastResult.rows, lastResult.symbols, lastResult.names, lastResult.metricOrder, thresholds),
+    );
+  }
 
   let catalog = [];
   try {
@@ -123,7 +147,11 @@ export async function renderCompare(ctx) {
   }
   if (!live()) return;
 
-  renderPresetGroups(catalog);
+  renderPresetGroups(catalog.filter((m) => !DEFAULT_METRICS.includes(m.code)));
+  for (const code of DEFAULT_METRICS) {
+    const m = catalog.find((x) => x.code === code);
+    if (m) addMetric(m.code, m.label, m.unit);
+  }
 
   // --- symbol search -------------------------------------------------------
   bindSearch(
@@ -145,6 +173,11 @@ export async function renderCompare(ctx) {
       ? selected.map((s) => `<span class="chip">${esc(names.get(s) || s)} <button type="button" data-remove="${esc(s)}">×</button></span>`).join("")
       : `<span class="muted">${tr("尚未选择标的", "No symbols yet")}</span>`;
     document.querySelectorAll("#cmp-symbols [data-remove]").forEach((b) => b.addEventListener("click", () => removeSymbol(b.dataset.remove)));
+    const valLink = document.getElementById("cmp-to-val");
+    if (valLink) {
+      valLink.style.display = selected.length ? "inline-block" : "none";
+      valLink.href = selected.length ? `#/valuation?symbols=${encodeURIComponent(selected.join(","))}` : "#/valuation";
+    }
   }
   function removeSymbol(symbol) {
     const i = selected.indexOf(symbol);
@@ -189,12 +222,22 @@ export async function renderCompare(ctx) {
     }
   });
 
+  // --- threshold +/- (delegated; re-renders the table with new thresholds) ---
+  document.getElementById("cmp-results").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-th]");
+    if (!btn) return;
+    const key = btn.dataset.th; // "growth" | "ratio"
+    const delta = Number(btn.dataset.delta);
+    thresholds[key] = Math.max(0, thresholds[key] + delta);
+    renderTable();
+  });
+
   // --- run -----------------------------------------------------------------
   document.getElementById("cmp-run").addEventListener("click", async () => {
     if (!selected.length) { showResults(`<p class="err">${tr("请先选择标的", "Pick at least one symbol")}</p>`); return; }
     const checked = [...document.querySelectorAll("#cmp-metrics input[data-metric]:checked")].map((b) => b.dataset.metric);
     if (!checked.length) { showResults(`<p class="err">${tr("请先选择指标", "Pick at least one metric")}</p>`); return; }
-    const basis = document.querySelector('input[name="cmp-basis"]:checked')?.value || "cumulative";
+    const basis = document.querySelector('input[name="cmp-basis"]:checked')?.value || "single";
     const range = document.querySelector('input[name="cmp-range"]:checked')?.value || "5";
     const start = String(new Date().getFullYear() - (Number(range) - 1));
     const params = new URLSearchParams({ symbols: selected.join(","), metrics: checked.join(","), basis, start });
@@ -202,7 +245,8 @@ export async function renderCompare(ctx) {
     try {
       const body = await ctx.api(`/api/financial-metrics?${params}`);
       if (!live()) return;
-      showResults(comparisonTable(body.rows, selected, names, checked));
+      lastResult = { rows: body.rows, symbols: [...selected], names: new Map(names), metricOrder: checked };
+      renderTable();
     } catch (err) {
       if (live()) showResults(`<p class="err">${esc(err.message)}</p>`);
     }
@@ -263,7 +307,7 @@ function bindSearch(ctx, live, inputSel, suggestSel, urlFor, mapItems, onPick) {
 // Pivot into one grouped-header table: rows are (指标, 标的) with the metric
 // cell merged across symbols; each report period is a first-level header over
 // its 值/同比/环比 three sub-columns.
-function comparisonTable(rows, symbols, names, metricOrder) {
+function comparisonTable(rows, symbols, names, metricOrder, thresholds) {
   const periods = [...new Set(rows.map((r) => r.report_period))].sort((a, b) => (a < b ? 1 : -1)); // newest first
   const cell = new Map(rows.map((r) => [`${r.metric}|${r.symbol}|${r.report_period}`, r]));
   const metrics = metricOrder.filter((m) => rows.some((r) => r.metric === m));
@@ -305,7 +349,7 @@ function comparisonTable(rows, symbols, names, metricOrder) {
       const cells = periods
         .map((p) => {
           const r = cell.get(`${metric}|${symbol}|${p}`);
-          return `<td class="n">${fmtValue(r?.value, unit)}</td><td class="n">${fmtDelta(r?.yoy, unit)}</td><td class="n">${fmtDelta(r?.qoq, unit)}</td>`;
+          return `<td class="n">${fmtValue(r?.value, unit)}</td><td class="n">${fmtDelta(r?.yoy, unit, thresholds)}</td><td class="n">${fmtDelta(r?.qoq, unit, thresholds)}</td>`;
         })
         .join("");
       bodyRows.push(`<tr>
@@ -319,7 +363,14 @@ function comparisonTable(rows, symbols, names, metricOrder) {
     ? `<tbody>${bodyRows.join("")}</tbody>`
     : `<tbody><tr><td colspan="${2 + periods.length * 3}" class="empty-table"><span>${tr("该区间无数据", "No data for this range")}</span></td></tr></tbody>`;
 
+  const thBar = `<div class="th-bar">
+    <span class="th-label">${tr("显著阈值", "Threshold")}</span>
+    <span class="th-item"><span class="th-name">${tr("增速", "Growth")}</span><button type="button" class="th-btn" data-th="growth" data-delta="-1">−</button><b>±${thresholds.growth}%</b><button type="button" class="th-btn" data-th="growth" data-delta="1">+</button></span>
+    <span class="th-item"><span class="th-name">${tr("比率", "Ratio")}</span><button type="button" class="th-btn" data-th="ratio" data-delta="-1">−</button><b>±${thresholds.ratio}pp</b><button type="button" class="th-btn" data-th="ratio" data-delta="1">+</button></span>
+    <span class="th-label">${tr("红涨绿跌", "red up / green down")}</span>
+  </div>`;
+
   const note = `<p class="muted compare-note">${tr("注：数值单位见指标列；同比/环比——金额类为增速(%)，比率/周转类为差值(pp/次/天)。", "Note: value unit is in the metric column; YoY/QoQ — % growth for amounts, absolute change (pp/times/days) for ratios.")}</p>`;
 
-  return `<section class="surface-panel compare-panel">${note}<div class="scroll"><table class="compare-table">${thead}${tbody}</table></div></section>`;
+  return `<section class="surface-panel compare-panel">${thBar}${note}<div class="scroll"><table class="compare-table">${thead}${tbody}</table></div></section>`;
 }

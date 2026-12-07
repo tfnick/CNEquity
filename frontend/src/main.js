@@ -2,6 +2,9 @@
 // dataset (#/dataset/<name>[/state|meta]).
 import { renderStorage, closeStorage } from "./storage.js";
 import { closeCompare, renderCompare } from "./compare.js";
+import { closeValuation, renderValuation } from "./valuation.js";
+import { closeHeat, renderHeat } from "./heat.js";
+import { closeCommodity, renderCommodity } from "./commodity.js";
 import { closeOps, renderOps, setRunBoardPainter } from "./ops.js";
 import { configDriftBanner } from "./drift.js";
 import { closeRunStream, renderRunDetail, renderRuns } from "./runs.js";
@@ -36,7 +39,10 @@ function navItems() {
     ["overview", tr("概览", "Overview"), "#/"],
     ["ops", tr("操作", "Operations"), "#/ops"],
     ["datasets", tr("数据集", "Datasets"), "#/datasets"],
+    ["heat", tr("市场", "Market"), "#/heat"],
     ["compare", tr("选股", "Compare"), "#/compare"],
+    ["valuation", tr("估值", "Valuation"), "#/valuation"],
+    ["commodity", tr("大宗", "Commodities"), "#/commodity"],
     ["runs", tr("运行", "Runs"), "#/runs"],
     ["quality", tr("质量", "Quality"), "#/quality"],
     ["storage", tr("存储", "Storage"), "#/storage"],
@@ -1396,6 +1402,9 @@ async function route() {
   closeStorage();
   closeOps();
   closeCompare();
+  closeValuation();
+  closeHeat();
+  closeCommodity();
   const dataset = location.hash.match(/^#\/dataset\/([^/]+)(?:\/(state|meta|data))?/);
   const run = location.hash.match(/^#\/runs\/([^/?]+)/);
   const qrun = location.hash.match(/^#\/quality\/(.+)$/);
@@ -1413,6 +1422,9 @@ async function route() {
     else if (qrun) await renderQualityRun(decodeURIComponent(qrun[1]), view);
     else if (location.hash.startsWith("#/quality")) await renderQuality(view);
     else if (location.hash.startsWith("#/compare")) await renderCompare(ctx);
+    else if (location.hash.startsWith("#/valuation")) await renderValuation(ctx);
+    else if (location.hash.startsWith("#/heat")) await renderHeat(ctx);
+    else if (location.hash.startsWith("#/commodity")) await renderCommodity(ctx);
     else if (location.hash.startsWith("#/datasets")) await renderDatasets(view);
     else await renderOverview(view, ctx);
     if (view.live() && !location.hash.includes("?")) window.scrollTo(0, 0);

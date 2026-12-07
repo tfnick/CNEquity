@@ -534,3 +534,207 @@ export function severityTimeline(el, runs) {
     })),
   }));
 }
+
+// --- valuation / unlock -------------------------------------------------------
+
+/**
+ * Multi-symbol line series over calendar dates.
+ *
+ * ``series`` is ``[{name, data: [[x, y], ...]}]``; the x values are unioned
+ * into one category axis, so a symbol missing a session reads as a gap (null)
+ * rather than a shifted date. ``yFmt`` formats both the axis and tooltip.
+ */
+export function valuationLine(el, { series, yFmt, height = 230 }) {
+  const t = tokens();
+  const xs = [...new Set(series.flatMap((s) => s.data.map(([x]) => x)))].sort();
+  const lines = series.map((s, i) => {
+    const byX = new Map(s.data);
+    return {
+      name: s.name,
+      type: "line",
+      showSymbol: false,
+      connectNulls: false,
+      color: t.series[i % t.series.length],
+      data: xs.map((x) => (byX.has(x) ? byX.get(x) : null)),
+    };
+  });
+  el.style.height = `${height}px`;
+  return mount(el, () => ({
+    animation: false,
+    grid: { left: 64, right: 16, top: 12, bottom: 48 },
+    tooltip: {
+      trigger: "axis",
+      backgroundColor: t.surface,
+      borderColor: t.line,
+      borderWidth: 0.5,
+      textStyle: { color: t.ink, fontSize: 12 },
+      valueFormatter: (v) => (v == null ? "-" : yFmt ? yFmt(v) : v),
+    },
+    legend: {
+      data: series.map((s) => s.name),
+      bottom: 0,
+      textStyle: { color: t.muted, fontSize: 12 },
+      itemWidth: 10,
+      itemHeight: 10,
+      icon: "roundRect",
+    },
+    xAxis: {
+      type: "category",
+      data: xs,
+      axisLine: { lineStyle: { color: t.line } },
+      axisTick: { show: false },
+      axisLabel: { color: t.muted, fontSize: 12, hideOverlap: true },
+    },
+    yAxis: {
+      type: "value",
+      splitLine: { lineStyle: { color: t.line } },
+      axisLabel: { color: t.muted, fontSize: 12, formatter: yFmt },
+    },
+    dataZoom: [
+      { type: "inside" },
+      {
+        type: "slider",
+        bottom: 28,
+        height: 16,
+        borderColor: t.line,
+        fillerColor: "transparent",
+        handleStyle: { color: t.muted },
+        textStyle: { color: t.muted, fontSize: 12 },
+      },
+    ],
+    series: lines,
+  }));
+}
+
+/**
+ * Upcoming share-unlock events, grouped bar per symbol.
+ *
+ * ``rows`` is ``[{symbol, unlock_date, unlock_ratio, ...}]``; the bar height is
+ * ``unlock_ratio`` (fraction of total shares) as a percentage.
+ */
+export function unlockBar(el, { rows, names, height = 230 }) {
+  const t = tokens();
+  const dates = [...new Set(rows.map((r) => r.unlock_date))].sort();
+  const symbols = [...new Set(rows.map((r) => r.symbol))];
+  const series = symbols.map((sym, i) => {
+    const byDate = new Map(rows.filter((r) => r.symbol === sym).map((r) => [r.unlock_date, r]));
+    return {
+      name: names.get(sym) || sym,
+      type: "bar",
+      color: t.series[i % t.series.length],
+      barMaxWidth: 22,
+      data: dates.map((d) => {
+        const r = byDate.get(d);
+        return r ? Number((r.unlock_ratio * 100).toFixed(2)) : null;
+      }),
+    };
+  });
+  el.style.height = `${height}px`;
+  return mount(el, () => ({
+    animation: false,
+    grid: { left: 56, right: 16, top: 12, bottom: 48 },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      backgroundColor: t.surface,
+      borderColor: t.line,
+      borderWidth: 0.5,
+      textStyle: { color: t.ink, fontSize: 12 },
+      valueFormatter: (v) => (v == null ? "-" : `${v}%`),
+    },
+    legend: {
+      data: series.map((s) => s.name),
+      bottom: 0,
+      textStyle: { color: t.muted, fontSize: 12 },
+      itemWidth: 10,
+      itemHeight: 10,
+      icon: "roundRect",
+    },
+    xAxis: {
+      type: "category",
+      data: dates,
+      axisLine: { lineStyle: { color: t.line } },
+      axisTick: { show: false },
+      axisLabel: { color: t.muted, fontSize: 12, hideOverlap: true },
+    },
+    yAxis: {
+      type: "value",
+      splitLine: { lineStyle: { color: t.line } },
+      axisLabel: { color: t.muted, fontSize: 12, formatter: (v) => `${v}%` },
+    },
+    series,
+  }));
+}
+
+/**
+ * Market temperature line over a 0-100 axis, with cold-to-hot colour bands
+ * painted behind it via ``markArea``. ``series`` is [{name, data: [[x, y], ...]}].
+ */
+export function temperatureBand(el, { series, height = 300 }) {
+  const t = tokens();
+  const xs = [...new Set(series.flatMap((s) => s.data.map(([x]) => x)))].sort();
+  const lines = series.map((s, i) => {
+    const byX = new Map(s.data);
+    return {
+      name: s.name,
+      type: "line",
+      showSymbol: false,
+      connectNulls: false,
+      color: t.series[i % t.series.length],
+      data: xs.map((x) => (byX.has(x) ? byX.get(x) : null)),
+    };
+  });
+  const band = (a, b, token) => [{ yAxis: a, itemStyle: { color: css(token) } }, { yAxis: b }];
+  el.style.height = `${height}px`;
+  return mount(el, () => ({
+    animation: false,
+    grid: { left: 48, right: 16, top: 12, bottom: 48 },
+    tooltip: {
+      trigger: "axis",
+      backgroundColor: t.surface,
+      borderColor: t.line,
+      borderWidth: 0.5,
+      textStyle: { color: t.ink, fontSize: 12 },
+      valueFormatter: (v) => (v == null ? "-" : v.toFixed(1)),
+    },
+    xAxis: {
+      type: "category",
+      data: xs,
+      axisLine: { lineStyle: { color: t.line } },
+      axisTick: { show: false },
+      axisLabel: { color: t.muted, fontSize: 12, hideOverlap: true },
+    },
+    yAxis: {
+      type: "value",
+      min: 0,
+      max: 100,
+      splitLine: { lineStyle: { color: t.line } },
+      axisLabel: { color: t.muted, fontSize: 12 },
+    },
+    dataZoom: [
+      { type: "inside" },
+      {
+        type: "slider",
+        bottom: 28,
+        height: 16,
+        borderColor: t.line,
+        fillerColor: "transparent",
+        handleStyle: { color: t.muted },
+        textStyle: { color: t.muted, fontSize: 12 },
+      },
+    ],
+    series: lines.map((s) => ({
+      ...s,
+      markArea: {
+        silent: true,
+        data: [
+          band(0, 20, "--brand-bg"),
+          band(20, 40, "--brand-bg-subtle"),
+          band(40, 60, "--subtle"),
+          band(60, 80, "--stale-bg"),
+          band(80, 100, "--error-bg"),
+        ],
+      },
+    })),
+  }));
+}

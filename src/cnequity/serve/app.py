@@ -21,8 +21,11 @@ from pydantic import BaseModel, Field
 
 from cnequity.config import Config
 from cnequity.i18n import _, current_language, normalize_language, use_language
+from cnequity.serve.commodity import install_commodity_routes
 from cnequity.serve.compare import install_compare_routes
 from cnequity.serve.guard import LOOPBACK_HOSTS, client_host
+from cnequity.serve.market_heat import install_market_heat_routes
+from cnequity.serve.valuation import install_valuation_routes
 from cnequity.serve.lake import RUN_STATUSES, LakeView
 
 logger = logging.getLogger(__name__)
@@ -687,6 +690,9 @@ def create_app(
     )
     install_ops_routes(app, mutations=not read_only)
     install_compare_routes(app)
+    install_valuation_routes(app)
+    install_market_heat_routes(app)
+    install_commodity_routes(app)
 
     @app.middleware("http")
     async def _authenticate(request: Request, call_next):
