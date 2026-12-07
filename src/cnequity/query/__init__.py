@@ -9,6 +9,7 @@ from cnequity.domain.universe_profiles import (
     scope_hash,
     show_universe_profile,
 )
+from cnequity.query.financial_metrics import load_financial_metrics
 from cnequity.query.market import (
     register_adjustment,
     register_read_scope,
@@ -50,6 +51,7 @@ __all__ = [
     "dataset_attempt",
     "list_datasets",
     "load",
+    "load_financial_metrics",
     "load_profile",
     "load_with_receipt",
     "read_scope",

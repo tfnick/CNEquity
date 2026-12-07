@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "cnequity": {
+      "command": "cne",
+      "args": ["mcp", "--config", "C:\\Users\\mac\\AppData\\Roaming\\cnequity\\config.toml"]
+    }
+  }
+}
