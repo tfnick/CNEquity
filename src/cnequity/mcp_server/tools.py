@@ -530,6 +530,69 @@ def query_fundamentals(
 
 
 # ---------------------------------------------------------------------------
+# query_financial_metrics
+
+
+def query_financial_metrics(
+    config: Config,
+    *,
+    symbols: Any = None,
+    metrics: Any = None,
+    basis: str = "cumulative",
+    start: str | None = None,
+    end: str | None = None,
+    as_of: str | None = None,
+    pit_mode: str = "best_effort",
+    limit: int | None = None,
+    offset: int = 0,
+) -> dict:
+    """Financial metrics as a time series: value, yoy and qoq per report period.
+
+    Turns the raw long ``financial_statement_items`` table into an analytic
+    series — ``cumulative`` (year-to-date) or an interval basis (``single`` /
+    ``half`` / ``year``) — with year-over-year and quarter-over-quarter already
+    computed. Balance-sheet metrics (``contract_liab``, ``cip``, …) are
+    point-in-time: the basis is ignored and every quarter's period-end value is
+    returned. Amount metrics report yoy/qoq as growth (``v/prev - 1``); ratio
+    metrics such as ``gross_margin`` report them as percentage-point changes.
+    """
+    from cnequity.query.financial_metrics import load_financial_metrics
+
+    if basis not in ("cumulative", "single", "half", "year"):
+        raise ToolError(
+            f"basis must be 'cumulative', 'single', 'half' or 'year', got {basis!r}"
+        )
+    if pit_mode not in ("best_effort", "strict"):
+        raise ToolError(f"pit_mode must be 'best_effort' or 'strict', got {pit_mode!r}")
+    try:
+        df = load_financial_metrics(
+            metrics=_symbols(metrics),
+            symbols=_symbols(symbols),
+            basis=basis,
+            start=start,
+            end=end,
+            as_of=as_of,
+            pit_mode=pit_mode,
+            config=config,
+        )
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+    payload = _frame_payload(df, limit=_clamp_limit(limit), offset=offset)
+    payload["origin"] = "lake"
+    payload["basis"] = basis
+    payload["pit_mode"] = pit_mode
+    payload["semantics"] = (
+        "One row per (symbol, report_period, metric, basis). Amount metrics "
+        "(unit yuan/yuan_per_share) report yoy/qoq as growth (v/prev - 1); ratio "
+        "metrics (unit percent) report them as percentage-point differences. "
+        "Balance-sheet metrics return the period-end value under every basis. "
+        "yoy compares with the same period a year earlier; qoq with the previous "
+        "period of the same basis."
+    )
+    return payload
+
+
+# ---------------------------------------------------------------------------
 # query_dataset
 
 

@@ -51,8 +51,9 @@ TOOLS: list[dict] = [
             "from 'this did not happen'. It also reports `live_mode` — when that is "
             "on, some answers come from the vendor rather than the lake and say so. "
             "Then pick a tool: resolve_symbol for names, query_bars for prices, "
-            "query_fundamentals for financials, query_dataset for everything else, "
-            "run_sql for aggregation."
+            "query_fundamentals for a point-in-time financial figure, "
+            "query_financial_metrics for a financial trend with yoy/qoq, "
+            "query_dataset for everything else, run_sql for aggregation."
         ),
         "inputSchema": {
             "type": "object",
@@ -192,6 +193,60 @@ TOOLS: list[dict] = [
             "required": ["as_of"],
         },
         "handler": tools.query_fundamentals,
+    },
+    {
+        "name": "query_financial_metrics",
+        "description": (
+            "Financial metrics as an analytic time series: cumulative (year-to-date) "
+            "or an interval basis (single quarter / half year / full year) with "
+            "year-over-year and quarter-over-quarter already computed, one row per "
+            "(symbol, report_period, metric, basis). Use it when the question is a "
+            "trend of 营收/净利润/合同负债/在建工程 or their growth, rather than a "
+            "single point-in-time figure (query_fundamentals). `metrics` accepts an "
+            "item_code ('revenue', 'contract_liab', 'cip'), a disambiguated "
+            "statement_type:item_code ('income:netprofit'), or a derived ratio "
+            "('gross_margin'). Balance-sheet metrics are point-in-time: basis is "
+            "ignored and every quarter's period-end value is returned. Amount "
+            "metrics report yoy/qoq as growth (v/prev - 1); ratio metrics report "
+            "them as percentage-point changes. `as_of` defaults to today (latest "
+            "known figures); pass an earlier date for a historical view."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "symbols": _SYMBOLS,
+                "metrics": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Metric codes: item_code, statement_type:item_code, or a "
+                    "derived ratio such as 'gross_margin'. Example: ['revenue', "
+                    "'gross_margin', 'contract_liab', 'cip'].",
+                },
+                "basis": {
+                    "type": "string",
+                    "enum": ["cumulative", "single", "half", "year"],
+                    "description": "cumulative = year-to-date per report period (default). "
+                    "single = single quarter. half = H1 (Q2) and H2 (Q4-Q2). year = "
+                    "full year (Q4). Balance-sheet metrics ignore this.",
+                },
+                "start": _START,
+                "end": _END,
+                "as_of": {
+                    "type": "string",
+                    "description": "YYYY-MM-DD knowledge cutoff. Defaults to today (latest "
+                    "known figures). Pass an earlier date for a point-in-time view.",
+                },
+                "pit_mode": {
+                    "type": "string",
+                    "enum": ["best_effort", "strict"],
+                    "description": "best_effort (default) includes figures recorded later "
+                    "than as_of; strict keeps only what the lake held on that date.",
+                },
+                "limit": _LIMIT,
+                "offset": _OFFSET,
+            },
+        },
+        "handler": tools.query_financial_metrics,
     },
     {
         "name": "query_dataset",

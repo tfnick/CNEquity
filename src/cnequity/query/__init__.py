@@ -8,6 +8,7 @@ from cnequity.domain.universe_profiles import (
     scope_hash,
     show_universe_profile,
 )
+from cnequity.query.financial_metrics import load_financial_metrics
 from cnequity.query.profile import ProfileError, load_profile
 from cnequity.query.reader import (
     dataset_schema,
@@ -36,6 +37,7 @@ __all__ = [
     "dataset_attempt",
     "list_datasets",
     "load",
+    "load_financial_metrics",
     "load_profile",
     "load_with_receipt",
     "read_scope",
