@@ -13,16 +13,21 @@ const RANGES = [
 ];
 
 const yiyi = (v) => `${(v / 1e8).toFixed(1)}亿`;
+const pct = (v) => `${(v * 100).toFixed(2)}%`;
+const holders = (v) => (v >= 1e4 ? `${(v / 1e4).toFixed(1)}万户` : String(v));
 
-// [field, title, y-axis formatter] — amount comes from daily_bars, the rest from valuation_metrics.
+// One line chart each: `key` names the row field, `source` the response array,
+// `date` the x-axis column.
 const LINES = [
-  ["pe_ttm", tr("市盈率 PE-TTM", "PE (TTM)"), null],
-  ["pb", tr("市净率 PB", "PB"), null],
-  ["ps_ttm", tr("市销率 PS-TTM", "PS (TTM)"), null],
-  ["pe_dynamic", tr("动态市盈率", "PE (dynamic)"), null],
-  ["total_mv", tr("总市值", "Market cap"), yiyi],
-  ["float_mv", tr("流通市值", "Float cap"), yiyi],
-  ["amount", tr("成交额", "Turnover"), yiyi],
+  { key: "pe_ttm", title: tr("市盈率 PE-TTM", "PE (TTM)"), yFmt: null, source: "valuation", date: "trade_date" },
+  { key: "pb", title: tr("市净率 PB", "PB"), yFmt: null, source: "valuation", date: "trade_date" },
+  { key: "ps_ttm", title: tr("市销率 PS-TTM", "PS (TTM)"), yFmt: null, source: "valuation", date: "trade_date" },
+  { key: "pe_dynamic", title: tr("动态市盈率", "PE (dynamic)"), yFmt: null, source: "valuation", date: "trade_date" },
+  { key: "total_mv", title: tr("总市值", "Market cap"), yFmt: yiyi, source: "valuation", date: "trade_date" },
+  { key: "float_mv", title: tr("流通市值", "Float cap"), yFmt: yiyi, source: "valuation", date: "trade_date" },
+  { key: "amount", title: tr("成交额", "Turnover"), yFmt: yiyi, source: "amount", date: "trade_date" },
+  { key: "holder_count", title: tr("股东户数", "Shareholders"), yFmt: holders, source: "shareholders", date: "count_date" },
+  { key: "dividend_yield", title: tr("股息率 (TTM)", "Dividend yield (TTM)"), yFmt: pct, source: "dividend_yield", date: "trade_date" },
 ];
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -183,14 +188,12 @@ function bindSymbolSearch(ctx, live, selected, names) {
 }
 
 function renderResults(body, symbols, names, dataTable) {
-  const valuationRows = body.valuation || [];
-  const amountRows = body.amount || [];
   const unlockRows = body.unlock || [];
 
-  const panels = LINES.map(([key, title]) => {
+  const panels = LINES.map((line) => {
     return `<section class="surface-panel compare-panel">
-      <h2>${esc(title)}</h2>
-      <div class="chart-host" data-line="${key}"></div>
+      <h2>${esc(line.title)}</h2>
+      <div class="chart-host" data-line="${line.key}"></div>
     </section>`;
   }).join("");
 
@@ -202,19 +205,19 @@ function renderResults(body, symbols, names, dataTable) {
 
   showResults(`<div id="val-charts">${panels}${unlockPanel}</div>`);
 
-  for (const [key, , yFmt] of LINES) {
-    const rows = key === "amount" ? amountRows : valuationRows;
-    const el = document.querySelector(`[data-line="${key}"]`);
+  for (const line of LINES) {
+    const rows = body[line.source] || [];
+    const el = document.querySelector(`[data-line="${line.key}"]`);
     if (!el) continue;
     const series = symbols.map((sym) => ({
       name: names.get(sym) || sym,
-      data: rows.filter((r) => r.symbol === sym).map((r) => [r.trade_date, r[key]]),
+      data: rows.filter((r) => r.symbol === sym).map((r) => [r[line.date], r[line.key]]),
     }));
     if (!series.some((s) => s.data.length)) {
       el.innerHTML = `<p class="muted">${tr("该区间无数据", "No data for this range")}</p>`;
       continue;
     }
-    valuationLine(el, { series, yFmt: yFmt || undefined });
+    valuationLine(el, { series, yFmt: line.yFmt || undefined });
   }
 
   const unlockEl = document.getElementById("val-unlock");
