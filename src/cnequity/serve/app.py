@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from cnequity.config import Config
 from cnequity.i18n import _, current_language, normalize_language, use_language
+from cnequity.serve.compare import install_compare_routes
 from cnequity.serve.guard import LOOPBACK_HOSTS, client_host
 from cnequity.serve.lake import RUN_STATUSES, LakeView
 
@@ -685,6 +686,7 @@ def create_app(
         ),
     )
     install_ops_routes(app, mutations=not read_only)
+    install_compare_routes(app)
 
     @app.middleware("http")
     async def _authenticate(request: Request, call_next):

@@ -7,6 +7,7 @@ import pytest
 
 from cnequity.config import Config
 from cnequity.query.financial_metrics import (
+    list_metrics,
     load_financial_metrics,
     quarter_index,
     shift_period,
@@ -230,3 +231,19 @@ def test_unknown_item_code_is_rejected(lake):
 def test_metrics_is_required(lake):
     with pytest.raises(ValueError, match="metrics is required"):
         load_financial_metrics(None, ["600519.SH"], as_of=AS_OF, config=lake)
+
+
+# --- metric catalog ----------------------------------------------------------
+
+
+def test_list_metrics_catalog_is_well_formed():
+    catalog = list_metrics()
+    codes = [row["code"] for row in catalog]
+    assert len(codes) == len(set(codes)), "duplicate metric codes"
+    assert {"gross_margin", "roe", "debt_to_assets", "revenue", "contract_liab"} <= set(codes)
+    for row in catalog:
+        assert set(row) == {"code", "label", "unit", "kind"}
+        assert row["kind"] in {"duration", "instant", "ratio", "turnover"}
+    # Ambiguous items are disambiguated with a statement_type prefix.
+    assert "income:netprofit" in codes
+    assert "income:finance_expense" in codes

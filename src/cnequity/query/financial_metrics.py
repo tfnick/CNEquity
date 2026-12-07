@@ -266,6 +266,51 @@ def _resolve_metric(code: str) -> _Metric:
     return _Metric(code, item.name_zh, item.unit, item.kind, item.kind, (key,))
 
 
+#: Unambiguous item codes surfaced in the compare-page dropdown, beside the
+#: derived ratios and turnover metrics. Kept small so the picker stays readable.
+CURATED_ITEM_CODES = (
+    "revenue",
+    "operating_cost",
+    "net_profit",
+    "income:netprofit",
+    "total_assets",
+    "total_liabilities",
+    "total_equity",
+    "total_parent_equity",
+    "contract_liab",
+    "cip",
+    "inventory",
+    "accounts_receivable",
+    "monetary_funds",
+    "total_current_liab",
+    "net_cash_operate",
+    "sale_expense",
+    "manage_expense",
+    "income:finance_expense",
+)
+
+
+def list_metrics() -> list[dict]:
+    """Curated metric catalog for UI dropdowns: ``{code, label, unit, kind}``.
+
+    Derived ratios and turnover/period-efficiency metrics come straight from the
+    registries; a hand-picked item subset follows. ``kind`` is ``duration``,
+    ``instant``, ``ratio`` or ``turnover`` so a UI can group the picker and
+    format ``value``/``yoy``/``qoq`` by unit.
+    """
+    out: list[dict] = []
+    for code, ratio in DERIVED_RATIOS.items():
+        out.append({"code": code, "label": ratio.label, "unit": ratio.unit, "kind": "ratio"})
+    for code, turnover in TURNOVERS.items():
+        out.append(
+            {"code": code, "label": turnover.label, "unit": turnover.unit, "kind": "turnover"}
+        )
+    for code in CURATED_ITEM_CODES:
+        item = BY_KEY[_item_key(code)]
+        out.append({"code": code, "label": item.name_zh, "unit": item.unit, "kind": item.kind})
+    return out
+
+
 def quarter_index(period: str) -> int:
     """``"2023Q2"`` → ``2023 * 4 + 2`` (1-based quarter)."""
     return int(period[:4]) * 4 + int(period[5])
