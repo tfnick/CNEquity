@@ -156,15 +156,15 @@ def test_gross_margin_is_derived_and_constant_at_fifty_percent(lake):
 # --- derived ratio over instant constituents --------------------------------
 
 
-def test_debt_to_assets_is_an_instant_ratio_returning_every_quarter(lake):
+def test_debt_to_assets_follows_half_period_filter(lake):
     df = _load(lake, "debt_to_assets", basis="half")
     rows = df.sort("report_period")
-    # Instant constituents → the ratio ignores the half/year period filter.
-    assert rows["report_period"].to_list() == ["2022Q1", "2022Q2", "2022Q3", "2022Q4"]
-    assert rows["value"].to_list() == [pytest.approx(0.4)] * 4
+    # Balance-constituent ratio still follows the basis period filter: Q2/Q4 only.
+    assert rows["report_period"].to_list() == ["2022Q2", "2022Q4"]
+    assert rows["value"].to_list() == [pytest.approx(0.4), pytest.approx(0.4)]
     assert df["unit"][0] == "percent"
     # Ratio → yoy/qoq are percentage-point differences; a constant ratio is 0.
-    assert rows["yoy"].drop_nulls().to_list() == [pytest.approx(0.0)] * 4
+    assert rows["yoy"].drop_nulls().to_list() == [pytest.approx(0.0)] * 2
 
 
 # --- turnover / period efficiency --------------------------------------------
@@ -199,20 +199,29 @@ def test_roe_uses_average_parent_equity_not_period_end(lake):
 # --- instant (balance sheet) -------------------------------------------------
 
 
-def test_instant_metric_returns_every_quarter_under_half_basis(lake):
+def test_instant_metric_follows_half_period_filter(lake):
     df = _load(lake, "contract_liab", basis="half")
     rows = df.sort("report_period")
-    assert rows["report_period"].to_list() == ["2022Q1", "2022Q2", "2022Q3", "2022Q4"]
-    # Period-end values: 55, 60, 65, 70 (base 55 + (q-1)*5).
-    assert rows["value"].to_list() == [pytest.approx(v) for v in (55.0, 60.0, 65.0, 70.0)]
-    # yoy vs the same quarter last year (the +5/q offset makes growth non-uniform).
-    assert rows.filter(pl.col("report_period") == "2022Q1")["yoy"][0] == pytest.approx(0.1)
-    assert rows.filter(pl.col("report_period") == "2022Q2")["yoy"][0] == pytest.approx(
-        60.0 / 55.0 - 1.0
-    )
-    # qoq vs the previous quarter's period-end value.
-    q2 = rows.filter(pl.col("report_period") == "2022Q2")
-    assert q2["qoq"][0] == pytest.approx(60.0 / 55.0 - 1.0)
+    assert rows["report_period"].to_list() == ["2022Q2", "2022Q4"]
+    # Period-end balances at the half-year ends: 60, 70.
+    assert rows["value"].to_list() == [pytest.approx(60.0), pytest.approx(70.0)]
+    # yoy vs the same period last year.
+    assert rows["yoy"].to_list() == [
+        pytest.approx(60.0 / 55.0 - 1.0),
+        pytest.approx(70.0 / 65.0 - 1.0),
+    ]
+    # qoq vs the previous half's period-end balance (shift 2).
+    assert rows["qoq"].to_list() == [
+        pytest.approx(60.0 / 65.0 - 1.0),
+        pytest.approx(70.0 / 60.0 - 1.0),
+    ]
+
+
+def test_instant_metric_follows_year_period_filter(lake):
+    df = _load(lake, "contract_liab", basis="year")
+    rows = df.sort("report_period")
+    assert rows["report_period"].to_list() == ["2022Q4"]
+    assert rows["value"].to_list() == [pytest.approx(70.0)]
 
 
 # --- resolution errors -------------------------------------------------------

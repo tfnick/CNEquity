@@ -20,6 +20,11 @@ _MAX_METRICS = 20
 _BASISES = ("cumulative", "single", "half", "year")
 _PIT_MODES = ("best_effort", "strict")
 
+#: cninfo periodic-report titles per quarter (``2025Q4`` → ``2025年年度报告``).
+_REPORT_TITLE = {1: "第一季度报告", 2: "半年度报告", 3: "第三季度报告", 4: "年度报告"}
+#: cninfo announcement PDFs are stored as ``finalpage/...`` relative to this host.
+_PDF_ROOT = "https://static.cninfo.com.cn/"
+
 
 def _view(request: Request):
     view = request.app.state.view
@@ -50,6 +55,11 @@ class MetricInfo(BaseModel):
 
 class MetricCatalog(BaseModel):
     metrics: list[MetricInfo]
+
+
+class ReportPdf(BaseModel):
+    url: str
+    title: str | None = None
 
 
 class FinancialMetricsPage(BaseModel):
@@ -93,6 +103,54 @@ def install_compare_routes(app: FastAPI) -> None:
 
         _view(request)
         return MetricCatalog(metrics=[MetricInfo(**row) for row in list_metrics()])
+
+    @app.get("/api/financial-metrics/search", response_model=MetricCatalog)
+    def financial_metrics_search(
+        request: Request,
+        q: str,
+        limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    ) -> MetricCatalog:
+        """Metrics matching a code fragment or Chinese label."""
+        from cnequity.query.financial_metrics import search_metrics
+
+        _view(request)
+        return MetricCatalog(metrics=[MetricInfo(**row) for row in search_metrics(q, limit=limit)])
+
+    @app.get("/api/reports/pdf", response_model=ReportPdf)
+    def report_pdf(request: Request, symbol: str, report_period: str) -> ReportPdf:
+        """The cninfo PDF URL for a symbol's periodic report (``2025Q4`` → 年报)."""
+        from cnequity.query.reader import ReaderError, load
+
+        view = _view(request)
+        if len(report_period) != 6 or report_period[4] != "Q" or report_period[5] not in "1234":
+            raise HTTPException(422, _("report_period must look like 2025Q4"))
+        quarter = int(report_period[5])
+        pattern = f"{report_period[:4]}年{_REPORT_TITLE[quarter]}"
+        try:
+            frame = load("announcement_index", symbols=[symbol], as_of=date.today(), config=view.config)
+        except ReaderError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        hit = frame.filter(pl.col("title") == pattern).sort("announce_date", descending=True).head(1)
+        if hit.is_empty():
+            hit = (
+                frame.filter(
+                    pl.col("title").str.contains(pattern)
+                    & ~pl.col("title").str.contains("摘要")
+                    & ~pl.col("title").str.contains("修订")
+                    & ~pl.col("title").str.contains("英文")
+                    & ~pl.col("title").str.contains("全文")
+                )
+                .sort("announce_date", descending=True)
+                .head(1)
+            )
+        if hit.is_empty():
+            raise HTTPException(
+                404, _("no {period} report for {symbol}").format(period=report_period, symbol=symbol)
+            )
+        row = hit.row(0, named=True)
+        rel = str(row["url"] or "")
+        url = rel if rel.startswith("http") else f"{_PDF_ROOT}{rel}"
+        return ReportPdf(url=url, title=row["title"])
 
     @app.get("/api/financial-metrics", response_model=FinancialMetricsPage)
     def financial_metrics(

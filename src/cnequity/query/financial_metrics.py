@@ -14,14 +14,14 @@ fall into four kinds, which decide how the ``basis`` is applied:
   cumulative. ``cumulative`` returns the stored value; ``single``/``half``/
   ``year`` difference consecutive cumulative values (see ``_dur_value``).
 * ``instant`` (balance sheet) — a point-in-time snapshot with no interval
-  meaning. ``basis`` does not change the value, and every quarter in the
-  window is returned (never filtered to Q2/Q4). ``yoy`` compares against the
-  same quarter last year, ``qoq`` against the previous quarter.
+  meaning: ``basis`` does not change the value (always the period-end balance),
+  but the emitted periods still follow the basis, so ``half`` returns the
+  Q2/Q4 period-end balances and ``year`` the Q4 one. ``yoy`` compares against
+  the same period last year, ``qoq`` against the previous period of that basis.
 * ``ratio`` (derived, e.g. ``gross_margin``, ``debt_to_assets``) — computed
   from constituent items, each taken at its own kind's basis: flow constituents
   are diffed for interval bases (single-quarter margin), while instant
-  constituents stay period-end values (a balance ratio). A ratio whose
-  constituents are all instant behaves like an instant metric.
+  constituents stay period-end values (a balance ratio).
 * ``turnover`` (period efficiency, e.g. ``roe``, ``total_asset_turnover``) —
   a duration flow over a balance averaged across the period, ``(start + end)
   / 2``. Turnover rates annualize the partial-period flow to a full year;
@@ -49,7 +49,6 @@ from cnequity.domain.financial_items import BY_KEY
 BASISES = ("cumulative", "single", "half", "year")
 
 #: Quarter shift used for 环比 (qoq): the width of the basis's interval.
-#: instant metrics ignore this and always shift by one quarter.
 _QOQ_SHIFT = {"cumulative": 1, "single": 1, "half": 2, "year": 4}
 
 _SCHEMA = {
@@ -70,9 +69,7 @@ class DerivedRatio:
     """A ratio computed from other items, each taken at its own kind's basis.
 
     Constituents may be ``duration`` (diffed for interval bases) or ``instant``
-    (always the period-end value). When every constituent is ``instant`` the
-    ratio itself behaves as an instant metric: every quarter is returned and
-    环比 compares with the previous quarter, whatever the requested basis.
+    (always the period-end value). Output periods still follow the basis.
     """
 
     label: str
@@ -216,7 +213,6 @@ class _Metric:
     label: str
     unit: str
     kind: str  # "duration" | "instant" | "ratio" | "turnover"
-    behavior: str  # "duration" | "instant" — output periods and 环比 shift
     items: tuple[tuple[str, str], ...]
     compute: Callable[..., pl.Expr] | None = None
     turnover: Turnover | None = None
@@ -247,9 +243,7 @@ def _item_key(code: str) -> tuple[str, str]:
 def _resolve_metric(code: str) -> _Metric:
     ratio = DERIVED_RATIOS.get(code)
     if ratio is not None:
-        kinds = {BY_KEY[key].kind for key in ratio.needs}
-        behavior = "instant" if kinds == {"instant"} else "duration"
-        return _Metric(code, ratio.label, ratio.unit, "ratio", behavior, ratio.needs, ratio.compute)
+        return _Metric(code, ratio.label, ratio.unit, "ratio", ratio.needs, ratio.compute)
     turnover = TURNOVERS.get(code)
     if turnover is not None:
         return _Metric(
@@ -257,13 +251,12 @@ def _resolve_metric(code: str) -> _Metric:
             turnover.label,
             turnover.unit,
             "turnover",
-            "duration",
             (turnover.flow, turnover.balance),
             turnover=turnover,
         )
     key = _item_key(code)
     item = BY_KEY[key]
-    return _Metric(code, item.name_zh, item.unit, item.kind, item.kind, (key,))
+    return _Metric(code, item.name_zh, item.unit, item.kind, (key,))
 
 
 #: Unambiguous item codes surfaced in the compare-page dropdown, beside the
@@ -309,6 +302,41 @@ def list_metrics() -> list[dict]:
         item = BY_KEY[_item_key(code)]
         out.append({"code": code, "label": item.name_zh, "unit": item.unit, "kind": item.kind})
     return out
+
+
+def search_metrics(query: str, *, limit: int = 20) -> list[dict]:
+    """Metrics whose code or Chinese label matches *query* (case-insensitive).
+
+    Searches the derived ratios, turnover metrics and the full item dictionary.
+    A bare ``item_code`` is returned when unambiguous, else the
+    ``statement_type:item_code`` form (``netprofit`` → ``income:netprofit``).
+    """
+    q = query.strip().lower()
+    if not q:
+        return []
+    counts: dict[str, int] = {}
+    for _, item_code in BY_KEY:
+        counts[item_code] = counts.get(item_code, 0) + 1
+    out: list[dict] = []
+    seen: set[str] = set()
+
+    def add(code: str, label: str, unit: str, kind: str) -> None:
+        if code in seen:
+            return
+        seen.add(code)
+        out.append({"code": code, "label": label, "unit": unit, "kind": kind})
+
+    for code, ratio in DERIVED_RATIOS.items():
+        if q in code.lower() or q in ratio.label:
+            add(code, ratio.label, ratio.unit, "ratio")
+    for code, turnover in TURNOVERS.items():
+        if q in code.lower() or q in turnover.label:
+            add(code, turnover.label, turnover.unit, "turnover")
+    for (statement_type, item_code), item in BY_KEY.items():
+        if q in item_code.lower() or q in item.name_zh:
+            code = item_code if counts[item_code] == 1 else f"{statement_type}:{item_code}"
+            add(code, item.name_zh, item.unit, item.kind)
+    return out[:limit]
 
 
 def quarter_index(period: str) -> int:
@@ -486,9 +514,8 @@ def _compare(value: pl.Expr, prev: pl.Expr, *, is_ratio: bool) -> pl.Expr:
     return _growth(value, prev)
 
 
-def _output_mask(metric: _Metric, basis: str) -> pl.Expr:
-    if metric.behavior == "instant":
-        return pl.lit(True)
+def _output_mask(basis: str) -> pl.Expr:
+    """Which report periods a basis emits, applied uniformly to every metric."""
     if basis == "half":
         return pl.col("_quarter").is_in([2, 4])
     if basis == "year":
@@ -533,9 +560,7 @@ def _compute(wide: pl.DataFrame, metrics: list[_Metric], basis: str) -> pl.DataF
     parts: list[pl.DataFrame] = []
     for metric in metrics:
         is_ratio = metric.kind in ("ratio", "turnover")
-        # Instant (or instant-constituent ratio) metrics have no interval: 环比
-        # always compares with the previous quarter, whatever the requested basis.
-        qoq_shift = 1 if metric.behavior == "instant" else _QOQ_SHIFT[basis]
+        qoq_shift = _QOQ_SHIFT[basis]
         value = _value_expr(metric, basis)
         sub = wide.with_columns(value.alias("_v"))
         sub = sub.with_columns(
@@ -543,7 +568,7 @@ def _compute(wide: pl.DataFrame, metrics: list[_Metric], basis: str) -> pl.DataF
             _compare(pl.col("_v"), _lag_guarded("_v", qoq_shift), is_ratio=is_ratio).alias("_qoq"),
         )
         parts.append(
-            sub.filter(_output_mask(metric, basis))
+            sub.filter(_output_mask(basis))
             .select(
                 "symbol",
                 "report_period",

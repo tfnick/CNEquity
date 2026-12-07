@@ -950,5 +950,14 @@ a.ops-cell:hover { outline: 1.5px solid var(--fg); outline-offset: 1px; }
 .metric-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
 .metric-group { display: flex; flex-direction: column; gap: 4px; }
 .metric-group > strong { font-size: var(--text-sm); color: var(--muted); }
-.check { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); }
-.check code { margin-left: auto; }
+.metric-sub { display: flex; flex-direction: column; gap: 4px; }
+.check { display: flex; align-items: flex-start; gap: 6px; font-size: var(--text-sm); }
+.check-body { display: flex; flex-direction: column; min-width: 0; }
+.check-label { line-height: 1.4; }
+.compare-panel th[colspan] { text-align: center; }
+.compare-panel th[rowspan] { vertical-align: middle; }
+.compare-note { margin: 0 0 12px; }
+.compare-table { border-collapse: collapse; }
+.compare-table th, .compare-table td { border: 0.5px solid var(--line); }
+.compare-table thead th { border-color: var(--border); }
+.pdf-link { margin-left: 6px; font-size: var(--text-sm); font-weight: 500; }
