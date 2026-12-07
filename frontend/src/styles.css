@@ -282,6 +282,47 @@ a.metric-card:hover { background: var(--hover); }
 a.metric-card.on { background: var(--brand-bg); }
 a.metric-card.on .metric-value { color: var(--brand); }
 
+/* Inline help "?" with a hover tooltip. */
+.help { position: relative; display: inline-flex; vertical-align: middle; margin-left: 6px; }
+.help-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: help;
+  user-select: none;
+}
+.help-mark:hover, .help:focus-within .help-mark { color: var(--fg); border-color: var(--border-hover); }
+.help-pop {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  width: max-content;
+  max-width: 280px;
+  padding: 10px 12px;
+  background: var(--card);
+  border: 0.5px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: normal;
+  z-index: 30;
+  display: none;
+}
+.help:hover .help-pop, .help:focus-within .help-pop { display: block; }
+.help-pop ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.help-pop li { display: flex; gap: 8px; padding: 2px 0; }
+.help-pop .band { flex: 0 0 auto; min-width: 52px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
 .surface-panel { border: 0.5px solid var(--line); background: var(--card); }
 .heat-panel, .dataset-panel, .catalog-panel, .attention-band, .table-panel, .report-panel { padding: 16px; }
 .heat-panel, .dataset-panel, .attention-band, .surface-panel.report-panel, .table-panel { margin-bottom: 24px; }

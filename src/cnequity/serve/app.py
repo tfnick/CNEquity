@@ -23,6 +23,7 @@ from cnequity.config import Config
 from cnequity.i18n import _, current_language, normalize_language, use_language
 from cnequity.serve.commodity import install_commodity_routes
 from cnequity.serve.compare import install_compare_routes
+from cnequity.serve.fraud_diagnosis import install_fraud_diagnosis_routes
 from cnequity.serve.guard import LOOPBACK_HOSTS, client_host
 from cnequity.serve.market_heat import install_market_heat_routes
 from cnequity.serve.valuation import install_valuation_routes
@@ -693,6 +694,7 @@ def create_app(
     install_valuation_routes(app)
     install_market_heat_routes(app)
     install_commodity_routes(app)
+    install_fraud_diagnosis_routes(app)
 
     @app.middleware("http")
     async def _authenticate(request: Request, call_next):

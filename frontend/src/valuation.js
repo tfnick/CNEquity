@@ -2,6 +2,7 @@
 // and bar-chart the upcoming share unlocks.
 import { tr } from "./i18n.js";
 import { unlockBar, valuationLine } from "./charts.js";
+import { renderDiagnosis } from "./diagnosis.js";
 
 let generation = 0;
 
@@ -37,28 +38,52 @@ export async function renderValuation(ctx) {
   ctx.setPage(
     `<section class="page-heading">
       <div class="heading-row"><h1>${tr("估值", "Valuation")}</h1></div>
-      <p class="muted">${tr("对比多个标的的估值与成交额走势，并查看未来解禁。", "Compare valuation and turnover across symbols, plus upcoming unlocks.")}</p>
+      <p class="muted">${tr("对比多个标的的估值与成交额走势，或对单个标的做财务异常诊断。", "Compare valuation and turnover across symbols, or run a financial-anomaly diagnosis on one symbol.")}</p>
     </section>
-    <section class="surface-panel compare-panel">
-      <div class="field">
-        <label>${tr("标的", "Symbols")}</label>
-        <div class="chip-row" id="val-symbols"><span class="muted">${tr("搜索名称或代码，如 茅台 / 600519", "Search name or code, e.g. 600519")}</span></div>
-        <div class="symbol-search">
-          <input id="val-search" type="text" placeholder="${tr("搜索名称或代码，如 茅台 / 600519", "Search name or code, e.g. 600519")}" autocomplete="off" />
-          <div id="val-suggest" class="suggest"></div>
+    <nav class="tabs" aria-label="${tr("估值与诊断标签页", "Valuation tabs")}">
+      <button type="button" class="tab on" data-valtab="valuation">${tr("估值", "Valuation")}</button>
+      <button type="button" class="tab" data-valtab="diagnosis">${tr("诊断", "Diagnosis")}</button>
+    </nav>
+    <div id="val-tab-valuation">
+      <section class="surface-panel compare-panel">
+        <div class="field">
+          <label>${tr("标的", "Symbols")}</label>
+          <div class="chip-row" id="val-symbols"><span class="muted">${tr("搜索名称或代码，如 茅台 / 600519", "Search name or code, e.g. 600519")}</span></div>
+          <div class="symbol-search">
+            <input id="val-search" type="text" placeholder="${tr("搜索名称或代码，如 茅台 / 600519", "Search name or code, e.g. 600519")}" autocomplete="off" />
+            <div id="val-suggest" class="suggest"></div>
+          </div>
         </div>
-      </div>
-      <div class="field field-row">
-        <label>${tr("时间", "Range")}</label>
-        <div class="radio-row">${RANGES.map(([k, label], i) => `<label><input type="radio" name="val-range" value="${k}"${i === 1 ? " checked" : ""}> ${label}</label>`).join("")}</div>
-      </div>
-      <div class="field-actions">
-        <button type="button" class="button button-primary" id="val-run">${tr("估值", "Show")}</button>
-      </div>
-    </section>
-    <div id="val-results"></div>`,
+        <div class="field field-row">
+          <label>${tr("时间", "Range")}</label>
+          <div class="radio-row">${RANGES.map(([k, label], i) => `<label><input type="radio" name="val-range" value="${k}"${i === 1 ? " checked" : ""}> ${label}</label>`).join("")}</div>
+        </div>
+        <div class="field-actions">
+          <button type="button" class="button button-primary" id="val-run">${tr("估值", "Show")}</button>
+        </div>
+      </section>
+      <div id="val-results"></div>
+    </div>
+    <div id="val-tab-diagnosis" hidden></div>`,
     "valuation",
   );
+
+  const valuationHost = document.getElementById("val-tab-valuation");
+  const diagnosisHost = document.getElementById("val-tab-diagnosis");
+  let diagnosisRendered = false;
+  document.querySelectorAll("[data-valtab]").forEach((tab) => {
+    tab.addEventListener("click", async () => {
+      if (!live()) return;
+      document.querySelectorAll("[data-valtab]").forEach((t) => t.classList.toggle("on", t === tab));
+      const showDiag = tab.dataset.valtab === "diagnosis";
+      valuationHost.hidden = showDiag;
+      diagnosisHost.hidden = !showDiag;
+      if (showDiag && !diagnosisRendered) {
+        diagnosisRendered = true;
+        await renderDiagnosis(ctx, diagnosisHost, live);
+      }
+    });
+  });
 
   const selected = [];
   const names = new Map();
