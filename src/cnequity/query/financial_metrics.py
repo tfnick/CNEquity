@@ -145,6 +145,39 @@ DERIVED_RATIOS: dict[str, DerivedRatio] = {
         needs=(("balance", "total_liabilities"), ("balance", "total_assets")),
         compute=lambda liabilities, assets: _safe_ratio(liabilities, assets),
     ),
+    "cash_short_debt_ratio": DerivedRatio(
+        label="现金短债比",
+        needs=(
+            ("balance", "monetary_funds"),
+            ("balance", "short_loan"),
+            ("balance", "noncurrent_liab_1year"),
+        ),
+        compute=lambda cash, short, one_year: _safe_ratio(
+            cash, short.fill_null(0) + one_year.fill_null(0)
+        ),
+        unit="multiple",
+    ),
+}
+
+#: 派生金额类指标（多科目合计），单位元。复用 DerivedRatio 的结构，但 kind 记为
+#: "amount"，使同比/环比按金额类增速(%)计算（而非比率类的差值 pp）。
+DERIVED_AMOUNTS: dict[str, DerivedRatio] = {
+    "interest_bearing_debt": DerivedRatio(
+        label="有息负债",
+        needs=(
+            ("balance", "short_loan"),
+            ("balance", "noncurrent_liab_1year"),
+            ("balance", "long_loan"),
+            ("balance", "bond_payable"),
+        ),
+        compute=lambda short, one_year, long, bond: (
+            short.fill_null(0)
+            + one_year.fill_null(0)
+            + long.fill_null(0)
+            + bond.fill_null(0)
+        ),
+        unit="yuan",
+    ),
 }
 
 
@@ -244,6 +277,9 @@ def _resolve_metric(code: str) -> _Metric:
     ratio = DERIVED_RATIOS.get(code)
     if ratio is not None:
         return _Metric(code, ratio.label, ratio.unit, "ratio", ratio.needs, ratio.compute)
+    amount = DERIVED_AMOUNTS.get(code)
+    if amount is not None:
+        return _Metric(code, amount.label, amount.unit, "amount", amount.needs, amount.compute)
     turnover = TURNOVERS.get(code)
     if turnover is not None:
         return _Metric(
@@ -273,6 +309,8 @@ CURATED_ITEM_CODES = (
     "contract_liab",
     "cip",
     "inventory",
+    "fixed_assets",
+    "goodwill",
     "accounts_receivable",
     "monetary_funds",
     "total_current_liab",
@@ -294,6 +332,8 @@ def list_metrics() -> list[dict]:
     out: list[dict] = []
     for code, ratio in DERIVED_RATIOS.items():
         out.append({"code": code, "label": ratio.label, "unit": ratio.unit, "kind": "ratio"})
+    for code, amount in DERIVED_AMOUNTS.items():
+        out.append({"code": code, "label": amount.label, "unit": amount.unit, "kind": "amount"})
     for code, turnover in TURNOVERS.items():
         out.append(
             {"code": code, "label": turnover.label, "unit": turnover.unit, "kind": "turnover"}
@@ -329,6 +369,9 @@ def search_metrics(query: str, *, limit: int = 20) -> list[dict]:
     for code, ratio in DERIVED_RATIOS.items():
         if q in code.lower() or q in ratio.label:
             add(code, ratio.label, ratio.unit, "ratio")
+    for code, amount in DERIVED_AMOUNTS.items():
+        if q in code.lower() or q in amount.label:
+            add(code, amount.label, amount.unit, "amount")
     for code, turnover in TURNOVERS.items():
         if q in code.lower() or q in turnover.label:
             add(code, turnover.label, turnover.unit, "turnover")

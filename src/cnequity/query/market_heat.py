@@ -1,6 +1,6 @@
 """Market heat: a composite temperature (0-100) and a contrarian position hint.
 
-Four sub-indicators — valuation median, breadth, turnover and margin balance —
+Four sub-indicators — valuation median, breadth, volume and margin balance —
 are each normalised to their historical percentile over the window, then blended
 into one temperature. Percentile (not an absolute threshold) is what makes the
 gauge comparable across eras. All weights and bands live here as constants so
@@ -14,7 +14,7 @@ from datetime import date, timedelta
 import polars as pl
 
 #: Sub-indicator weights; sum to 1.
-_WEIGHTS = {"valuation": 0.40, "breadth": 0.25, "turnover": 0.20, "margin": 0.15}
+_WEIGHTS = {"valuation": 0.40, "breadth": 0.25, "volume": 0.20, "margin": 0.15}
 
 #: Temperature bands → level code. Contrarian: cold = accumulate, hot = cash.
 _BANDS = (
@@ -48,14 +48,14 @@ def compute_market_heat(config, *, days: int = 1250) -> dict:
 
     bars = (
         scan("daily_bars", start=start, end=end, config=config)
-        .select("trade_date", "symbol", "close", "amount")
+        .select("trade_date", "symbol", "close", "volume")
         .unique(subset=["symbol", "trade_date"], keep="last")
         .sort(["symbol", "trade_date"])
         .with_columns(
             (pl.col("close") > pl.col("close").shift(1).over("symbol")).cast(pl.Float64).alias("up")
         )
         .group_by("trade_date")
-        .agg(pl.col("up").mean().alias("breadth"), pl.col("amount").sum().alias("turnover"))
+        .agg(pl.col("up").mean().alias("breadth"), pl.col("volume").sum().alias("volume"))
         .sort("trade_date")
         .collect()
     )
@@ -96,13 +96,13 @@ def compute_market_heat(config, *, days: int = 1250) -> dict:
     daily = daily.with_columns(
         _percentile("valuation", n).alias("valuation_pct"),
         _percentile("breadth", n).alias("breadth_pct"),
-        _percentile("turnover", n).alias("turnover_pct"),
+        _percentile("volume", n).alias("volume_pct"),
         _percentile("margin", n).alias("margin_pct"),
     ).with_columns(
         (
             _WEIGHTS["valuation"] * pl.col("valuation_pct")
             + _WEIGHTS["breadth"] * pl.col("breadth_pct")
-            + _WEIGHTS["turnover"] * pl.col("turnover_pct")
+            + _WEIGHTS["volume"] * pl.col("volume_pct")
             + _WEIGHTS["margin"] * pl.col("margin_pct")
         ).alias("temperature")
     )
@@ -133,11 +133,15 @@ def compute_market_heat(config, *, days: int = 1250) -> dict:
         "level": level,
         "stock_ratio": stock,
         "cash_ratio": cash,
+        "margin_value": round(float(current["margin"]), 2) if current["margin"] is not None else None,
         "series": {
             "temperature": series("temperature"),
             "valuation_percentile": series("valuation_pct"),
+            "valuation_value": series("valuation"),
             "breadth_percentile": series("breadth_pct"),
-            "turnover_percentile": series("turnover_pct"),
+            "volume_percentile": series("volume_pct"),
             "margin_percentile": series("margin_pct"),
+            "margin_value": series("margin"),
+            "volume_value": series("volume"),
         },
     }

@@ -1037,3 +1037,58 @@ a.ops-cell:hover { outline: 1.5px solid var(--fg); outline-offset: 1px; }
 .chip-btn { padding: 3px 10px; border: 0.5px solid var(--border); background: var(--card); color: var(--fg); border-radius: 999px; cursor: pointer; font-size: var(--text-sm); }
 .chip-btn:hover { border-color: var(--border-hover); }
 .chip-btn.selected { background: var(--brand-solid); color: var(--solid-fg); border-color: var(--brand-solid); }
+
+/* Compare page: metric-cell trend chart hover card */
+.metric-cell { position: relative; }
+.metric-cell:hover { background: var(--brand-bg-subtle); }
+.trend-hint {
+  display: inline-block;
+  margin-left: 6px;
+  color: var(--empty);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  transform: translateY(-1px);
+}
+.metric-cell:hover .trend-hint { color: var(--brand); }
+.trend-card {
+  position: fixed;
+  z-index: 50;
+  width: 560px;
+  max-width: calc(100vw - 16px);
+  padding: 12px;
+  border: 0.5px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+}
+.trend-card.pinned { border-color: var(--brand-border); }
+.trend-head { display: flex; align-items: baseline; gap: 8px; }
+.trend-title { font-size: var(--text); font-weight: 600; }
+.trend-caption { flex: 1; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trend-actions { display: flex; gap: 4px; }
+.trend-btn {
+  padding: 2px 8px;
+  border: 0.5px solid var(--border);
+  background: var(--card);
+  color: var(--muted);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+.trend-btn:hover { background: var(--hover); color: var(--fg); }
+.trend-tabs { display: flex; gap: 4px; margin-top: 8px; border-bottom: 0.5px solid var(--line); }
+.trend-tab {
+  padding: 6px 12px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+.trend-tab.on { color: var(--brand); font-weight: 600; border-bottom-color: var(--brand); }
+.trend-norm { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--muted); font-size: var(--text-sm); }
+.trend-note { margin-top: 4px; }
+.trend-chart { width: 100%; }

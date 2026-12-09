@@ -26,7 +26,7 @@ def _view(request: Request):
 
 class ValuationPage(BaseModel):
     valuation: list[dict[str, Any]] = Field(description="valuation_metrics rows.")
-    amount: list[dict[str, Any]] = Field(description="daily_bars amount (成交额) rows.")
+    volume: list[dict[str, Any]] = Field(description="daily_bars volume (成交量) rows.")
     unlock: list[dict[str, Any]] = Field(description="Upcoming share-unlock events.")
     shareholders: list[dict[str, Any]] = Field(description="shareholder_counts rows (股东户数).")
     dividend_yield: list[dict[str, Any]] = Field(description="TTM 股息率 rows.")
@@ -53,7 +53,7 @@ def install_valuation_routes(app: FastAPI) -> None:
             valuation_frame = load(
                 "valuation_metrics", symbols=symbol_list, start=start, end=end, config=view.config
             )
-            amount_frame = load(
+            bars_frame = load(
                 "daily_bars", symbols=symbol_list, start=start, end=end, config=view.config
             )
             unlock_frame = load("share_unlock_schedule", symbols=symbol_list, config=view.config)
@@ -90,11 +90,11 @@ def install_valuation_routes(app: FastAPI) -> None:
         shareholder_cols = ["symbol", "count_date", "holder_count", "holder_count_change_pct"]
         from cnequity.query.dividends import ttm_dividend_yield
 
-        yield_frame = ttm_dividend_yield(amount_frame, corporate_frame)
+        yield_frame = ttm_dividend_yield(bars_frame, corporate_frame)
 
         return ValuationPage(
             valuation=valuation_frame.select([c for c in valuation_cols if c in valuation_frame.columns]).to_dicts(),
-            amount=amount_frame.select("symbol", "trade_date", "amount").to_dicts(),
+            volume=bars_frame.select("symbol", "trade_date", "volume").to_dicts(),
             unlock=unlock_frame.select([c for c in unlock_cols if c in unlock_frame.columns]).to_dicts(),
             shareholders=shareholder_frame.select(
                 [c for c in shareholder_cols if c in shareholder_frame.columns]

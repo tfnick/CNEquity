@@ -561,7 +561,7 @@ export function valuationLine(el, { series, yFmt, height = 230 }) {
   el.style.height = `${height}px`;
   return mount(el, () => ({
     animation: false,
-    grid: { left: 64, right: 16, top: 12, bottom: 48 },
+    grid: { left: 64, right: 16, top: 12, bottom: 72 },
     tooltip: {
       trigger: "axis",
       backgroundColor: t.surface,
@@ -572,7 +572,7 @@ export function valuationLine(el, { series, yFmt, height = 230 }) {
     },
     legend: {
       data: series.map((s) => s.name),
-      bottom: 0,
+      bottom: 24,
       textStyle: { color: t.muted, fontSize: 12 },
       itemWidth: 10,
       itemHeight: 10,
@@ -594,7 +594,7 @@ export function valuationLine(el, { series, yFmt, height = 230 }) {
       { type: "inside" },
       {
         type: "slider",
-        bottom: 28,
+        bottom: 0,
         height: 16,
         borderColor: t.line,
         fillerColor: "transparent",
@@ -736,5 +736,146 @@ export function temperatureBand(el, { series, height = 300 }) {
         ],
       },
     })),
+  }));
+}
+
+/**
+ * Two line series on independent y-axes (left/right) over one shared date axis.
+ *
+ * ``left`` / ``right`` are ``{name, data: [[x, y], ...]}``; each maps to its own
+ * axis (left=0, right=1) with its own label formatter. Used where two series of
+ * one concept live on incomparable scales — e.g. margin percentile (0–100) and
+ * the raw margin balance (yuan).
+ */
+export function dualAxisLine(el, { left, right, yFmtLeft, yFmtRight, height = 230 }) {
+  const t = tokens();
+  const series = [left, right].filter(Boolean);
+  const xs = [...new Set(series.flatMap((s) => s.data.map(([x]) => x)))].sort();
+  const build = (s) => {
+    const byX = new Map(s.data);
+    return xs.map((x) => (byX.has(x) ? byX.get(x) : null));
+  };
+  const lines = series.map((s, i) => ({
+    name: s.name,
+    type: "line",
+    showSymbol: false,
+    connectNulls: false,
+    color: t.series[i % t.series.length],
+    yAxisIndex: i,
+    data: build(s),
+  }));
+  el.style.height = `${height}px`;
+  return mount(el, () => ({
+    animation: false,
+    grid: { left: 56, right: 64, top: 12, bottom: 48 },
+    tooltip: {
+      trigger: "axis",
+      backgroundColor: t.surface,
+      borderColor: t.line,
+      borderWidth: 0.5,
+      textStyle: { color: t.ink, fontSize: 12 },
+      formatter: (params) => {
+        const out = [params[0]?.axisValue || ""];
+        for (const p of params) {
+          const fmt = p.seriesIndex === 0 ? yFmtLeft : yFmtRight;
+          out.push(`${p.marker}${p.seriesName}: ${p.value == null ? "-" : fmt ? fmt(p.value) : p.value}`);
+        }
+        return out.join("<br>");
+      },
+    },
+    legend: {
+      data: series.map((s) => s.name),
+      bottom: 0,
+      textStyle: { color: t.muted, fontSize: 12 },
+      itemWidth: 10,
+      itemHeight: 10,
+      icon: "roundRect",
+    },
+    xAxis: {
+      type: "category",
+      data: xs,
+      axisLine: { lineStyle: { color: t.line } },
+      axisTick: { show: false },
+      axisLabel: { color: t.muted, fontSize: 12, hideOverlap: true },
+    },
+    yAxis: [
+      {
+        type: "value",
+        splitLine: { lineStyle: { color: t.line } },
+        axisLabel: { color: t.muted, fontSize: 12, formatter: yFmtLeft },
+      },
+      {
+        type: "value",
+        splitLine: { show: false },
+        axisLabel: { color: t.muted, fontSize: 12, formatter: yFmtRight },
+      },
+    ],
+    dataZoom: [
+      { type: "inside" },
+      {
+        type: "slider",
+        bottom: 28,
+        height: 16,
+        borderColor: t.line,
+        fillerColor: "transparent",
+        handleStyle: { color: t.muted },
+        textStyle: { color: t.muted, fontSize: 12 },
+      },
+    ],
+    series: lines,
+  }));
+}
+
+/**
+ * Horizontal ranked bar chart (largest first, top to bottom).
+ *
+ * ``rows`` is ``[{name, value, extra}]``; ``extra`` is an optional pre-formatted
+ * string shown on the tooltip's second line. ``yFmt`` formats the value axis and
+ * the tooltip value.
+ */
+export function rankedBar(el, { rows, yFmt, height = 480 }) {
+  const t = tokens();
+  const names = rows.map((r) => r.name);
+  const values = rows.map((r) => r.value);
+  el.style.height = `${height}px`;
+  return mount(el, () => ({
+    animation: false,
+    grid: { left: 8, right: 72, top: 8, bottom: 24, containLabel: true },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      backgroundColor: t.surface,
+      borderColor: t.line,
+      borderWidth: 0.5,
+      textStyle: { color: t.ink, fontSize: 12 },
+      formatter: (params) => {
+        const p = Array.isArray(params) ? params[0] : params;
+        const r = rows[p.dataIndex] || {};
+        const value = r.value == null ? "-" : yFmt ? yFmt(r.value) : r.value;
+        return `${p.name}<br>${value}${r.extra ? `<br>${r.extra}` : ""}`;
+      },
+    },
+    xAxis: {
+      type: "value",
+      splitLine: { lineStyle: { color: t.line } },
+      axisLabel: { color: t.muted, fontSize: 12, formatter: yFmt },
+    },
+    yAxis: {
+      type: "category",
+      data: names,
+      inverse: true,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: t.muted, fontSize: 12 },
+    },
+    series: [
+      {
+        type: "bar",
+        data: values,
+        color: t.series[0],
+        barMaxWidth: 18,
+        itemStyle: { borderRadius: [0, 3, 3, 0] },
+      },
+    ],
   }));
 }

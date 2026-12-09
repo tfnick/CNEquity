@@ -1,4 +1,4 @@
-// Valuation compare: pick symbols, then line-chart PE/PB/PS/market-cap/turnover
+// Valuation compare: pick symbols, then line-chart PE/PB/PS/market-cap/volume
 // and bar-chart the upcoming share unlocks.
 import { tr } from "./i18n.js";
 import { unlockBar, valuationLine } from "./charts.js";
@@ -15,6 +15,7 @@ const RANGES = [
 const yiyi = (v) => `${(v / 1e8).toFixed(1)}亿`;
 const pct = (v) => `${(v * 100).toFixed(2)}%`;
 const holders = (v) => (v >= 1e4 ? `${(v / 1e4).toFixed(1)}万户` : String(v));
+const vol = (v) => (v >= 1e8 ? `${(v / 1e8).toFixed(2)}亿股` : v >= 1e4 ? `${(v / 1e4).toFixed(1)}万股` : `${v}股`);
 
 // One line chart each: `key` names the row field, `source` the response array,
 // `date` the x-axis column.
@@ -25,7 +26,7 @@ const LINES = [
   { key: "pe_dynamic", title: tr("动态市盈率", "PE (dynamic)"), yFmt: null, source: "valuation", date: "trade_date" },
   { key: "total_mv", title: tr("总市值", "Market cap"), yFmt: yiyi, source: "valuation", date: "trade_date" },
   { key: "float_mv", title: tr("流通市值", "Float cap"), yFmt: yiyi, source: "valuation", date: "trade_date" },
-  { key: "amount", title: tr("成交额", "Turnover"), yFmt: yiyi, source: "amount", date: "trade_date" },
+  { key: "volume", title: tr("成交量", "Volume"), yFmt: vol, source: "volume", date: "trade_date" },
   { key: "holder_count", title: tr("股东户数", "Shareholders"), yFmt: holders, source: "shareholders", date: "count_date" },
   { key: "dividend_yield", title: tr("股息率 (TTM)", "Dividend yield (TTM)"), yFmt: pct, source: "dividend_yield", date: "trade_date" },
 ];
@@ -43,7 +44,7 @@ export async function renderValuation(ctx) {
   ctx.setPage(
     `<section class="page-heading">
       <div class="heading-row"><h1>${tr("估值", "Valuation")}</h1></div>
-      <p class="muted">${tr("对比多个标的的估值与成交额走势，或对单个标的做财务异常诊断。", "Compare valuation and turnover across symbols, or run a financial-anomaly diagnosis on one symbol.")}</p>
+      <p class="muted">${tr("对比多个标的的估值与成交量走势，或对单个标的做财务异常诊断。", "Compare valuation and volume across symbols, or run a financial-anomaly diagnosis on one symbol.")}</p>
     </section>
     <nav class="tabs" aria-label="${tr("估值与诊断标签页", "Valuation tabs")}">
       <button type="button" class="tab on" data-valtab="valuation">${tr("估值", "Valuation")}</button>

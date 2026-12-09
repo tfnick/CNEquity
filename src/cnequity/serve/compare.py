@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from cnequity.i18n import _
 
-_MAX_SYMBOLS = 10
+_MAX_SYMBOLS = 8
 _MAX_METRICS = 20
 _BASISES = ("cumulative", "single", "half", "year")
 _PIT_MODES = ("best_effort", "strict")
