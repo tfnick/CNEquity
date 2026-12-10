@@ -1038,6 +1038,96 @@ a.ops-cell:hover { outline: 1.5px solid var(--fg); outline-offset: 1px; }
 .chip-btn:hover { border-color: var(--border-hover); }
 .chip-btn.selected { background: var(--brand-solid); color: var(--solid-fg); border-color: var(--brand-solid); }
 
+/* Industry quick-pick (compare & valuation symbol inputs) */
+.symbol-search { position: relative; display: flex; gap: 8px; align-items: stretch; }
+.symbol-search input { flex: 1 1 0; min-width: 0; }
+.symbol-search .suggest { top: 100%; left: 0; }
+.industry-btn {
+  flex: 0 0 auto;
+  padding: 0 12px;
+  border: 0.5px solid var(--border);
+  background: var(--card);
+  color: var(--muted);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.industry-btn:hover { background: var(--hover); color: var(--fg); border-color: var(--border-hover); }
+.industry-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--brand-bg);
+  color: var(--brand);
+  font-size: 11px;
+  line-height: 18px;
+}
+.suggest-item.industry-item { display: flex; align-items: baseline; gap: 6px; }
+.suggest-item.industry-item code { margin-left: auto; }
+.industry-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.32);
+}
+.industry-panel {
+  display: flex;
+  flex-direction: column;
+  width: 560px;
+  max-width: calc(100vw - 24px);
+  max-height: 80vh;
+  border: 0.5px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
+}
+.industry-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 0.5px solid var(--line); }
+.industry-title { flex: 1; font-size: var(--text); font-weight: 600; }
+.industry-back, .industry-close {
+  padding: 2px 8px;
+  border: 0.5px solid var(--border);
+  background: var(--card);
+  color: var(--muted);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+.industry-close { font-size: 16px; line-height: 1; }
+.industry-back:hover, .industry-close:hover { background: var(--hover); color: var(--fg); }
+.industry-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 14px; border-bottom: 0.5px solid var(--line); font-size: var(--text-sm); }
+.industry-crumb { padding: 0; border: 0; background: transparent; color: var(--brand); cursor: pointer; font-size: var(--text-sm); }
+.industry-crumb:hover { text-decoration: underline; }
+.industry-list { flex: 1; overflow: auto; padding: 8px 14px; }
+.industry-row { display: flex; align-items: center; border-bottom: 0.5px solid var(--line); }
+.industry-row-name { flex: 1; display: flex; align-items: baseline; gap: 8px; padding: 10px 4px; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--fg); font-size: var(--text); }
+.industry-row-name:hover { color: var(--brand); }
+.industry-row-pick {
+  flex: 0 0 auto;
+  margin-left: 8px;
+  padding: 4px 10px;
+  border: 0.5px solid var(--border);
+  background: var(--card);
+  color: var(--brand);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+.industry-row-pick:hover { background: var(--brand-bg); }
+.industry-members { display: flex; flex-direction: column; }
+.industry-member { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 0.5px solid var(--line); cursor: pointer; font-size: var(--text); }
+.industry-member:hover { background: var(--subtle); }
+.industry-member.is-selected { opacity: 0.55; }
+.industry-member-name { flex: 1; }
+.industry-member-mv { white-space: nowrap; }
+.industry-foot { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-top: 0.5px solid var(--line); font-size: var(--text-sm); }
+.industry-foot-spacer { flex: 1; }
+
 /* Compare page: metric-cell trend chart hover card */
 .metric-cell { position: relative; }
 .metric-cell:hover { background: var(--brand-bg-subtle); }

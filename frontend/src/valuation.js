@@ -3,6 +3,7 @@
 import { tr } from "./i18n.js";
 import { unlockBar, valuationLine } from "./charts.js";
 import { renderDiagnosis } from "./diagnosis.js";
+import { loadIndustryTree, searchIndustries, industryItemHtml, openIndustryPicker, closeIndustryPicker } from "./industryPicker.js";
 
 let generation = 0;
 
@@ -35,6 +36,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 
 export function closeValuation() {
   generation += 1;
+  closeIndustryPicker();
 }
 
 export async function renderValuation(ctx) {
@@ -57,6 +59,7 @@ export async function renderValuation(ctx) {
           <div class="chip-row" id="val-symbols"><span class="muted">${tr("搜索名称或代码，如 茅台 / 600519", "Search name or code, e.g. 600519")}</span></div>
           <div class="symbol-search">
             <input id="val-search" type="text" placeholder="${tr("搜索名称或代码，如 茅台 / 600519", "Search name or code, e.g. 600519")}" autocomplete="off" />
+            <button type="button" class="industry-btn" id="val-industry">${tr("按行业选", "By sector")}</button>
             <div id="val-suggest" class="suggest"></div>
           </div>
         </div>
@@ -94,6 +97,14 @@ export async function renderValuation(ctx) {
   const selected = [];
   const names = new Map();
 
+  let industryTree = [];
+  try {
+    industryTree = await loadIndustryTree(ctx);
+  } catch {
+    industryTree = [];
+  }
+  if (!live()) return;
+
   // Symbols carried over from the compare page's 估值 link.
   const carried = (new URLSearchParams(location.hash.split("?")[1] || "").get("symbols") || "")
     .split(",")
@@ -104,7 +115,24 @@ export async function renderValuation(ctx) {
     names.set(code, code);
   }
 
-  const paintSymbols = bindSymbolSearch(ctx, live, selected, names);
+  let paintSymbols = () => {};
+  function addSymbols(members) {
+    for (const m of members) {
+      if (selected.includes(m.symbol)) continue;
+      if (selected.length >= 10) {
+        window.alert(tr("最多选择 {n} 个标的", "At most {n} symbols").replace("{n}", 10));
+        return;
+      }
+      selected.push(m.symbol);
+      names.set(m.symbol, m.name || m.symbol);
+    }
+    paintSymbols();
+  }
+  function pickIndustry(code) {
+    openIndustryPicker(ctx, { tree: industryTree, selected, max: 10, onAdd: addSymbols, initialCode: code });
+  }
+  paintSymbols = bindSymbolSearch(ctx, live, selected, names, { industryTree, onIndustryPick: pickIndustry });
+  document.getElementById("val-industry").addEventListener("click", () => pickIndustry());
 
   // Resolve carried codes to display names (best-effort; code stays if unresolved).
   for (const code of carried) {
@@ -139,7 +167,7 @@ function showResults(html) {
   if (host) host.innerHTML = html;
 }
 
-function bindSymbolSearch(ctx, live, selected, names) {
+function bindSymbolSearch(ctx, live, selected, names, { industryTree, onIndustryPick } = {}) {
   const input = document.getElementById("val-search");
   const suggest = document.getElementById("val-suggest");
   let timer = null;
@@ -152,15 +180,25 @@ function bindSymbolSearch(ctx, live, selected, names) {
       try {
         const body = await ctx.api(`/api/instruments/search?q=${encodeURIComponent(q)}`);
         if (!live() || generation !== mySeq || input.value.trim() !== q) return;
-        suggest.innerHTML = body.symbols.length
-          ? body.symbols.map((s) => `<button type="button" class="suggest-item" data-symbol="${esc(s.symbol)}" data-name="${esc(s.name)}"><span>${esc(s.name)}</span> <code class="muted">${esc(s.symbol)}</code></button>`).join("")
-          : `<div class="muted">${tr("无匹配", "No match")}</div>`;
+        const extra = industryTree ? searchIndustries(industryTree, q).map(industryItemHtml).join("") : "";
+        const stockHtml = body.symbols
+          .map((s) => `<button type="button" class="suggest-item" data-symbol="${esc(s.symbol)}" data-name="${esc(s.name)}"><span>${esc(s.name)}</span> <code class="muted">${esc(s.symbol)}</code></button>`)
+          .join("");
+        const empty = body.symbols.length || extra ? "" : `<div class="muted">${tr("无匹配", "No match")}</div>`;
+        suggest.innerHTML = extra + stockHtml + empty;
       } catch (err) {
         if (live()) suggest.innerHTML = `<div class="err">${esc(err.message)}</div>`;
       }
     }, 250);
   });
   suggest.addEventListener("click", (e) => {
+    const ind = e.target.closest("[data-industry]");
+    if (ind && onIndustryPick) {
+      onIndustryPick(ind.dataset.industry);
+      input.value = "";
+      suggest.innerHTML = "";
+      return;
+    }
     const item = e.target.closest("[data-symbol]");
     if (!item) return;
     addSymbol(item.dataset.symbol, item.dataset.name);

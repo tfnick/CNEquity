@@ -108,6 +108,7 @@ function renderHeatResults(body, sectors) {
     <div id="heat-tab-sector" hidden>
       <section class="surface-panel compare-panel">
         <h2>${tr("板块成交额（行业 Top 20）", "Sector turnover (industry top 20)")}</h2>
+        ${sectors?.as_of ? `<p class="muted">${tr("截至", "As of")} ${esc(sectors.as_of)}</p>` : ""}
         <div id="sector-chart" class="chart-host"></div>
       </section>
     </div>

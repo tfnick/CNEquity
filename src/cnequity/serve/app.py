@@ -25,6 +25,7 @@ from cnequity.serve.commodity import install_commodity_routes
 from cnequity.serve.compare import install_compare_routes
 from cnequity.serve.fraud_diagnosis import install_fraud_diagnosis_routes
 from cnequity.serve.guard import LOOPBACK_HOSTS, client_host
+from cnequity.serve.industry import install_industry_routes
 from cnequity.serve.market_heat import install_market_heat_routes
 from cnequity.serve.valuation import install_valuation_routes
 from cnequity.serve.lake import RUN_STATUSES, LakeView
@@ -693,6 +694,7 @@ def create_app(
     install_compare_routes(app)
     install_valuation_routes(app)
     install_market_heat_routes(app)
+    install_industry_routes(app)
     install_commodity_routes(app)
     install_fraud_diagnosis_routes(app)
 

@@ -2,6 +2,7 @@
 // in one fixed-column table.
 import { getLang, tr } from "./i18n.js";
 import { valuationLine } from "./charts.js";
+import { loadIndustryTree, searchIndustries, industryItemHtml, openIndustryPicker, closeIndustryPicker } from "./industryPicker.js";
 
 let generation = 0;
 //: The hover trend card is appended to <body>, so it must be removed on nav
@@ -164,6 +165,7 @@ function buildTrendSeries(rows, symbols, names, metric, mode, normalize) {
 
 export function closeCompare() {
   generation += 1;
+  closeIndustryPicker();
   if (trendCardEl) {
     trendCardEl.remove();
     trendCardEl = null;
@@ -185,6 +187,7 @@ export async function renderCompare(ctx) {
         <div class="chip-row" id="cmp-symbols"><span class="muted">${tr("搜索名称或代码，如 茅台 / 600519", "Search name or code, e.g. 600519")}</span></div>
         <div class="symbol-search">
           <input id="cmp-search" type="text" placeholder="${tr("搜索名称或代码，如 茅台 / 600519", "Search name or code, e.g. 600519")}" autocomplete="off" />
+          <button type="button" class="industry-btn" id="cmp-industry">${tr("按行业选", "By sector")}</button>
           <div id="cmp-suggest" class="suggest"></div>
         </div>
         <a id="cmp-to-val" class="val-link" href="#/valuation" style="display:none">${tr("查看估值 →", "Valuation →")}</a>
@@ -239,6 +242,13 @@ export async function renderCompare(ctx) {
   }
   if (!live()) return;
 
+  let industryTree = [];
+  try {
+    industryTree = await loadIndustryTree(ctx);
+  } catch {
+    industryTree = [];
+  }
+
   renderPresetGroups(catalog.filter((m) => !DEFAULT_METRICS.includes(m.code)));
   for (const code of DEFAULT_METRICS) {
     const m = catalog.find((x) => x.code === code);
@@ -246,6 +256,22 @@ export async function renderCompare(ctx) {
   }
 
   // --- symbol search -------------------------------------------------------
+  function addSymbols(members) {
+    for (const m of members) {
+      if (selected.includes(m.symbol)) continue;
+      if (selected.length >= MAX_SYMBOLS) {
+        window.alert(tr("最多选择 {n} 个标的", "At most {n} symbols").replace("{n}", MAX_SYMBOLS));
+        return;
+      }
+      selected.push(m.symbol);
+      names.set(m.symbol, m.name || m.symbol);
+    }
+    paintSymbols();
+  }
+  function pickIndustry(code) {
+    openIndustryPicker(ctx, { tree: industryTree, selected, max: MAX_SYMBOLS, onAdd: addSymbols, initialCode: code });
+  }
+
   bindSearch(
     ctx,
     live,
@@ -262,7 +288,13 @@ export async function renderCompare(ctx) {
       names.set(code, label || code);
       paintSymbols();
     },
+    {
+      extraItems: (q) => searchIndustries(industryTree, q).map(industryItemHtml).join(""),
+      onIndustryPick: (code) => pickIndustry(code),
+    },
   );
+
+  document.getElementById("cmp-industry").addEventListener("click", () => pickIndustry());
 
   function paintSymbols() {
     document.getElementById("cmp-symbols").innerHTML = selected.length
@@ -507,7 +539,8 @@ function renderPresetGroups(catalog) {
 }
 
 // Debounced type-to-search for both symbols and metrics.
-function bindSearch(ctx, live, inputSel, suggestSel, urlFor, mapItems, onPick) {
+function bindSearch(ctx, live, inputSel, suggestSel, urlFor, mapItems, onPick, opts = {}) {
+  const { extraItems, onIndustryPick } = opts;
   const input = document.querySelector(inputSel);
   const suggest = document.querySelector(suggestSel);
   let timer = null;
@@ -521,15 +554,25 @@ function bindSearch(ctx, live, inputSel, suggestSel, urlFor, mapItems, onPick) {
         const body = await ctx.api(urlFor(q));
         if (!live() || generation !== mySeq || input.value.trim() !== q) return;
         const items = mapItems(body);
-        suggest.innerHTML = items.length
-          ? items.map((it) => `<button type="button" class="suggest-item" data-code="${esc(it.code)}" data-label="${esc(it.label)}" data-unit="${esc(it.unit || "")}"><span>${esc(it.label)}</span> <code class="muted">${esc(it.hint || it.code)}</code></button>`).join("")
-          : `<div class="muted">${tr("无匹配", "No match")}</div>`;
+        const extra = extraItems ? extraItems(q) : "";
+        const stockHtml = items
+          .map((it) => `<button type="button" class="suggest-item" data-code="${esc(it.code)}" data-label="${esc(it.label)}" data-unit="${esc(it.unit || "")}"><span>${esc(it.label)}</span> <code class="muted">${esc(it.hint || it.code)}</code></button>`)
+          .join("");
+        const empty = items.length || extra ? "" : `<div class="muted">${tr("无匹配", "No match")}</div>`;
+        suggest.innerHTML = extra + stockHtml + empty;
       } catch (err) {
         if (live()) suggest.innerHTML = `<div class="err">${esc(err.message)}</div>`;
       }
     }, 250);
   });
   suggest.addEventListener("click", (e) => {
+    const ind = e.target.closest("[data-industry]");
+    if (ind && onIndustryPick) {
+      onIndustryPick(ind.dataset.industry);
+      input.value = "";
+      suggest.innerHTML = "";
+      return;
+    }
     const item = e.target.closest("[data-code]");
     if (!item) return;
     onPick(item.dataset.code, item.dataset.label, { unit: item.dataset.unit });
