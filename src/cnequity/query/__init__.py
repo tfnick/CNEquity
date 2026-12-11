@@ -14,6 +14,7 @@ from cnequity.query.market import (
     register_read_scope,
     register_unpublished_rows,
 )
+from cnequity.query.financial_metrics import load_financial_metrics
 from cnequity.query.profile import ProfileError, load_profile
 from cnequity.query.reader import (
     dataset_schema,
@@ -50,6 +51,7 @@ __all__ = [
     "dataset_attempt",
     "list_datasets",
     "load",
+    "load_financial_metrics",
     "load_profile",
     "load_with_receipt",
     "read_scope",
