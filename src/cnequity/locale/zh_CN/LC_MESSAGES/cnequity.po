@@ -400,6 +400,11 @@ msgid "    Failed: {name}: {exc}"
 msgstr "    失败：{name}: {exc}"
 
 #: cnequity/cli/quality_cmds.py
+#, python-brace-format
+msgid "    Not built yet, so not judged: {names}. No run of this lake has fetched them; `cne run daily` builds the groups this lake schedules, and `cne init --help` lists the research packs."
+msgstr "    尚未建立，不计入判定：{names}。这个湖还没有任何一次运行抓取过它们；`cne run daily` 会建立本湖调度的各组数据，研究数据包见 `cne init --help`。"
+
+#: cnequity/cli/quality_cmds.py
 msgid "    The source has no data in this range; the gap is unchanged (re-running will not change it)"
 msgstr "    源在该区间没有数据，缺口未变（重跑也不会变）"
 
@@ -3620,8 +3625,8 @@ msgstr "找不到配置：已查找当前目录的 {project} 和 {user}。首次
 
 #: cnequity/cli/setup_cmds.py
 #, python-brace-format
-msgid "No config found; wrote {config_path} with defaults (data.root = {data_root}). Edit it if needed, then re-run `cne init`."
-msgstr "未找到配置，已按默认值生成 {config_path}（data.root = {data_root}）；需要调整时修改它，再重跑 `cne init`。"
+msgid "No config found; wrote {config_path} with defaults (data.root = {data_root}) and initializing with it now. To put the lake elsewhere, stop with Ctrl-C, edit that file and re-run `cne init`."
+msgstr "未找到配置，已按默认值生成 {config_path}（data.root = {data_root}），现在用它开始初始化。想把湖放到别处：按 Ctrl-C 停下，修改该文件后重跑 `cne init`。"
 
 #: cnequity/diagnostics/report.py
 msgid "No config loaded — only the environment was checked"
@@ -4803,6 +4808,10 @@ msgstr "把完整配置改写为继承内置默认值，只保留不同的设置
 msgid "Rewrite all partitions of adj_factors / industry_index / option_greeks / minute_bars_15m|30m|60m (default: incremental only)."
 msgstr "重写 adj_factors / industry_index / option_greeks / minute_bars_15m|30m|60m 的全部分区（默认只补增量）。"
 
+#: cnequity/storage/migrations.py
+msgid "Rewrite trading_status from one file per month into one file per year"
+msgstr "把 trading_status 从每月一个文件重写为每年一个文件"
+
 #: cnequity/domain/datasets.py
 msgid "Risk and compliance"
 msgstr "风险合规"
@@ -5527,6 +5536,15 @@ msgstr "通达信"
 #, python-brace-format
 msgid "TDX connection OK ({value:.1f}s)"
 msgstr "TDX 连接正常（{value:.1f}s）"
+
+#: cnequity/diagnostics/source_health.py
+msgid "TDX hosts connected but returned no bars (no market-data access)"
+msgstr "TDX 主机连上了但没有返回 bar（会话没有行情权限）"
+
+#: cnequity/diagnostics/source_health.py
+#, python-format
+msgid "TDX hosts refused the session: %s"
+msgstr "通达信主机拒绝了这个会话：%s"
 
 #: cnequity/diagnostics/source_health.py
 msgid "TDX quote hosts (TCP 7709)"
@@ -7418,6 +7436,11 @@ msgstr "其余 {count} 个较小部分"
 msgid "{data_root} holds the synthetic sample lake (source=mock). Real data is not written over it: pass another --data-root, or delete that directory first."
 msgstr "{data_root} 里是合成的 sample 湖（source=mock），不会把真实数据写进去：请换一个 --data-root，或先删除该目录。"
 
+#: cnequity/cli/backfill_cmds.py
+#, python-brace-format
+msgid "{dataset} capture is off ([{block}].enabled = false), so this backfill would fetch nothing. Set [{block}].enabled = true in the config, or name the symbols for a one-off pull with --symbols."
+msgstr "{dataset} 采集未开启（[{block}].enabled = false），这次回补什么也抓不到。在配置里设置 [{block}].enabled = true，或用 --symbols 指定股票做一次性抓取。"
+
 #: cnequity/cli/quality_cmds.py
 #, python-brace-format
 msgid "{dataset} is missing whole exchanges: {value}"
@@ -7487,6 +7510,17 @@ msgstr "{height} 根 1 分钟线，覆盖 {height2} 个 标的×交易日；其�
 #, python-brace-format
 msgid "{label} cannot be later than today (Beijing time)."
 msgstr "{label}不能晚于今天（北京时间）。"
+
+#: cnequity/cli/setup_cmds.py
+#, python-brace-format
+msgid ""
+"{label} connected but returned no data ({detail}). A whole-market init takes its security list and daily bars from it, so starting now would only fail a few minutes in.\n"
+"  This is not a network problem: the hosts accepted the connection but gave the session no market data, which happens when TDX changes its protocol. Upgrade cnequity, or report it at https://github.com/rootSunc/CNEquity/issues.\n"
+"  See every data source: cne sources probe{config_arg}"
+msgstr ""
+"{label}连上了但没有返回数据（{detail}）。全市场 init 的证券列表和日线都从它取，现在开跑只会在几分钟后失败。\n"
+"  这不是网络问题：主机接受了连接，但没有给这个会话行情数据，通达信改动协议时会这样。请升级 cnequity，或到 https://github.com/rootSunc/CNEquity/issues 报告。\n"
+"  查看各数据源：cne sources probe{config_arg}"
 
 #: cnequity/cli/quality_cmds.py
 #, python-brace-format

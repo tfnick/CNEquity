@@ -36,10 +36,11 @@ from cnequity.config import validate_config, write_user_config
 from cnequity.domain.market_time import shanghai_today
 from cnequity.i18n import N_, _, localize
 from cnequity.orchestrator.engine import JobEngine
-from cnequity.orchestrator.run_lock import INIT_JOB_LOCK, is_run_locked
+from cnequity.orchestrator.run_lock import INIT_JOB_LOCK
 from cnequity.run_scope import set_backfill
 from cnequity.steps.common import BACKFILL_START
 from cnequity.storage.layout import init_data_layout
+from equitylake_core.runs import is_run_locked
 
 # `cne init --profile quick`. Three years is the shortest window that still
 # spans a full A-share cycle plus two annual report seasons, so the lake it
@@ -401,7 +402,7 @@ def init(
     if created:
         click.echo(
             _(
-                "No config found; wrote {config_path} with defaults (data.root = {data_root}). Edit it if needed, then re-run `cne init`."
+                "No config found; wrote {config_path} with defaults (data.root = {data_root}) and initializing with it now. To put the lake elsewhere, stop with Ctrl-C, edit that file and re-run `cne init`."
             ).format(config_path=config_path, data_root=cfg.data_root)
         )
     init_data_layout(cfg)
@@ -569,6 +570,13 @@ def _init_preflight(cfg, *, skip: bool, config_arg: str) -> None:
     if outcome.ok:
         return
     failed = outcome.failed_required[0]
+    if failed.status == ProbeStatus.EMPTY.value:
+        # Reached, so not the network: the hosts gave this session no data (#72, #76).
+        raise click.ClickException(
+            _(
+                "{label} connected but returned no data ({detail}). A whole-market init takes its security list and daily bars from it, so starting now would only fail a few minutes in.\n  This is not a network problem: the hosts accepted the connection but gave the session no market data, which happens when TDX changes its protocol. Upgrade cnequity, or report it at https://github.com/rootSunc/CNEquity/issues.\n  See every data source: cne sources probe{config_arg}"
+            ).format(label=_(failed.label), detail=localize(failed.detail), config_arg=config_arg)
+        )
     raise click.ClickException(
         _(
             "{label} is unreachable ({detail}). A whole-market init takes its security list and daily bars from it, so starting now would only fail a few minutes in.\n  Check the network or proxy first; networks outside mainland China usually cannot reach TDX.\n  See every data source: cne sources probe{config_arg}\n  If the network is fine and only this probe was slow, add --no-preflight to skip the preflight."
