@@ -526,16 +526,19 @@ def _symbols_needing_backfill(
     """Symbols missing baostock history, or with sparse market-cap fill.
 
     When ``end`` is supplied, a dense partial history is not considered done
-    until its latest stored day reaches the requested window. Known listing
-    spans shorten or eliminate the expected window for names that were not yet
-    listed or had already delisted.
+    until its stored days span the requested window: the earliest reaches the
+    window start (or the listing date, whichever is later) and the latest
+    reaches the requested end. Known listing spans shorten or eliminate the
+    expected window for names that were not yet listed or had already delisted.
     """
     import polars as pl
 
+    window_start = start or _VALUATION_BACKFILL_START
     expected_end: dict[str, date | None] | None = None
+    expected_start: dict[str, date] | None = None
     if end is not None:
-        window_start = start or _VALUATION_BACKFILL_START
         expected_end = {symbol: end for symbol in universe}
+        expected_start = {symbol: window_start for symbol in universe}
         metadata = instrument_metadata(config)
         if not metadata.is_empty() and "symbol" in metadata.columns:
             for row in metadata.iter_rows(named=True):
@@ -550,6 +553,8 @@ def _symbols_needing_backfill(
                     expected_end[symbol] = None
                 elif delist_date is not None and delist_date < end:
                     expected_end[symbol] = delist_date
+                if list_date is not None and list_date > window_start:
+                    expected_start[symbol] = list_date
 
     if not has_dataset(config, "valuation_metrics"):
         return [
@@ -567,6 +572,7 @@ def _symbols_needing_backfill(
             pl.len().alias("n"),
             pl.col("float_mv").null_count().alias("float_nulls"),
             pl.col("total_mv").null_count().alias("total_nulls"),
+            pl.col("trade_date").cast(pl.Date, strict=False).min().alias("first_date"),
             pl.col("trade_date").cast(pl.Date, strict=False).max().alias("latest_date"),
         )
         .collect()
@@ -586,7 +592,14 @@ def _symbols_needing_backfill(
             row["symbol"]
             for row in dense.iter_rows(named=True)
             if expected_end.get(row["symbol"]) is not None
+            and expected_start.get(row["symbol"]) is not None
+            and row["first_date"] is not None
             and row["latest_date"] is not None
+            # The window floor (2016-01-01) is not a trading day, and a symbol
+            # may be suspended around its listing; a small slack keeps those
+            # from being re-fetched forever while still catching a history that
+            # starts years late (e.g. only 2025+).
+            and row["first_date"] <= expected_start[row["symbol"]] + timedelta(days=14)
             and row["latest_date"] >= expected_end[row["symbol"]]
         }
     return [

@@ -39,6 +39,32 @@ const SUBS = [
   ["breadth_percentile", tr("涨跌广度分位", "Breadth percentile")],
 ];
 
+//: One-line meaning for each sub-indicator, shown in the "?" hover tooltip.
+const SUB_HELP = {
+  volume_percentile: tr(
+    "全市场当日成交量的历史分位（0-100）。分位越高，代表近期成交量越接近历史高位。",
+    "Historical percentile of the market's daily volume (0-100). Higher means turnover is closer to its historical peak.",
+  ),
+  margin_percentile: tr(
+    "全市场融资余额的历史分位（0-100）。融资余额反映杠杆资金规模；分位越高，代表杠杆资金越拥挤。",
+    "Historical percentile of total margin balance (0-100). Higher means leveraged funds are more crowded.",
+  ),
+  valuation_percentile: tr(
+    "全市场 PE(TTM) 中位数的历史分位（0-100）。分位越高，代表市场整体估值越贵。",
+    "Historical percentile of the market-wide median PE (TTM) (0-100). Higher means the market is more expensive.",
+  ),
+  breadth_percentile: tr(
+    "当日上涨家数占比的历史分位（0-100）。分位越高，代表普涨面越广、市场情绪越高涨。",
+    "Historical percentile of the share of stocks that rose (0-100). Higher means broader rallies and hotter sentiment.",
+  ),
+};
+
+const helpMark = (key) => {
+  const text = SUB_HELP[key];
+  if (!text) return "";
+  return `<span class="help" tabindex="0"><span class="help-mark" aria-hidden="true">?</span><span class="help-pop" role="tooltip">${esc(text)}</span></span>`;
+};
+
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const money = (v) => (v == null ? "-" : v >= 1e12 ? `${(v / 1e12).toFixed(2)}万亿` : v >= 1e8 ? `${(v / 1e8).toFixed(0)}亿` : `${v}`);
 const vol = (v) => (v == null ? "-" : v >= 1e12 ? `${(v / 1e12).toFixed(2)}万亿股` : v >= 1e8 ? `${(v / 1e8).toFixed(0)}亿股` : `${v}股`);
@@ -102,7 +128,7 @@ function renderHeatResults(body, sectors) {
         <div id="heat-temp-chart" class="chart-host"></div>
       </section>
       ${SUBS.map(
-        ([key, title]) => `<section class="surface-panel compare-panel"><h2>${esc(title)}</h2><div class="chart-host" data-sub="${key}"></div></section>`,
+        ([key, title]) => `<section class="surface-panel compare-panel"><h2>${esc(title)}${helpMark(key)}</h2><div class="chart-host" data-sub="${key}"></div></section>`,
       ).join("")}
     </div>
     <div id="heat-tab-sector" hidden>
