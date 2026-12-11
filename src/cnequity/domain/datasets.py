@@ -1327,7 +1327,12 @@ _SPECS = [
         backup_source="eastmoney",
         tier="L0",
         partition_col="trade_date",
-        partition_granularity="month",
+        # A year per file: about 1.3 million rows a year compress to ~0.1 MB,
+        # so month files were 391 files of ~17 KB. Rows are written in key
+        # order (symbol first), so one symbol's history is one short range per
+        # year: 45 → 31 ms to read it through the catalog (2026-12-08).
+        partition_granularity="year",
+        schema_version=2,
         # EastMoney's daily ST board is a live current-state snapshot; the
         # dedicated backfill path uses baostock history.  Marking the daily
         # contract as by_date would replay today's labels into missed past
@@ -2297,7 +2302,13 @@ _SPECS = [
     DatasetSpec(
         "news_headlines",
         support="best_effort",
-        primary_source="eastmoney",
+        # EastMoney's list has refused this market since 2026-11 (rows up to
+        # 2026-11-04 keep source=eastmoney); 同花顺 pages back ~25 days.
+        primary_source="sina",
+        schema_version=2,
+        backfill_source="ths",
+        # 同花顺 replays only ~25 days: anything older exists only as captured.
+        pit_quality="snapshot_only",
         tier="L7",
         partition_col="publish_date",
         partition_granularity="month",
@@ -2309,7 +2320,7 @@ _SPECS = [
         "flash_news_wire",
         read_also=FLASH_FROM_NEWS,
         support="best_effort",
-        primary_source="eastmoney",
+        primary_source="sina",
         tier="L7",
         partition_col="publish_date",
         partition_granularity="month",
